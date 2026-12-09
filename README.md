@@ -47,6 +47,14 @@ pip install -r requirements.txt
 
 Set your OpenAI API key in the code or as an environment variable, or configure Ollama for local LLM usage.
 
+### Compare story emotions
+
+With `OPENAI_API_KEY` set (in the environment or `.env`), run
+`python realtime_performance.py` to predict the dominant emotion of each
+configured story with GPT-4o mini. The script prints the configured actual
+label and the predicted label; only the story text and possible labels are
+sent to the model. This makes one OpenAI API request per story.
+
 ## Usage
 
 The included `main.py` provides an example of how to use the `ExpressiveRemoteAPI`, which wraps all the functionalities in a single class. Here is a minimal example.
@@ -79,6 +87,53 @@ The `ExpressiveRemoteAPI` extends `FurhatRemoteAPI` with:
 
 Additionally, `BackgroundGesturesThread`, `GazeAversionThread`, and `GestureGeneration` can be used independently for more granular control.
 
+## Emotion experiment (baseline vs. explicit target emotion)
+
+`emotion_experiment/` compares two conditions on the Furhat robot (the project's robot is a Furhat head, not a four-legged robot; its Remote API only offers gestures, LEDs and speech):
+
+- **baseline**: default expressive behaviour (`react_to_text` without emotion). No target emotion exists anywhere in the response path. Detector 1 (user emotion) and Detector 2 (robot-expressed emotion) only observe, in background threads.
+- **explicit_target**: Detector 1 → Detector 3 (target emotion + intensity) → the target is passed to response generation, to `react_to_text(..., emotion=target)` and to the emotion-to-behaviour mapping → Detector 2 independently measures the emotion the robot actually expressed (it never receives the target).
+
+All detectors use the seven project emotions defined in `emotion_experiment/tagset.py` (Disappointment, Disgust, Confusion, Neutral, Contentment, Joy, Surprise). Definitions, the three prompts (`prompts.py`) and the behaviour mapping (`behavior.py`) can be overridden with JSON files via `EMOTION_DEFINITIONS_FILE`, `EMOTION_PROMPTS_FILE` and `EMOTION_BEHAVIOR_MAP_FILE`. Every prediction stores the model name and prompt version.
+
+```bash
+# Needs OPENAI_API_KEY and FURHAT_IP (e.g. in .env). Consent must be confirmed with --consent.
+python run_experiment.py --condition baseline --participant P01 --consent
+python run_experiment.py --condition explicit_target --participant P02 --consent
+
+# Continuous recording from the Furhat robot's own camera and microphone
+# (pip install -r requirements-experiment.txt; enable the Realtime API in the robot's web interface)
+python run_experiment.py --condition explicit_target --participant P03 --consent \
+    --record-video --record-audio --record-robot-voice
+
+# Use the laptop's webcam / microphone instead
+python run_experiment.py --condition baseline --participant P05 --consent \
+    --record-video --video-source laptop --record-audio --audio-source laptop
+
+# No robot, API key or devices needed (type the participant's text)
+python run_experiment.py --condition explicit_target --participant P04 --mock --consent
+
+# Export CSV/JSON (also available with --export-dir after a session)
+python -m emotion_experiment.export --db experiment.db --out exports/
+```
+
+### Four scenarios: text/vision × baseline/explicit target
+
+`--condition` (`baseline` = implicit, default expressive behaviour with no target emotion; `explicit_target`) is combined with `--modality`:
+
+| Scenario | Command |
+|---|---|
+| text, baseline | `python run_experiment.py --condition baseline --participant P01 --consent` |
+| text, explicit target | `python run_experiment.py --condition explicit_target --participant P02 --consent` |
+| vision, baseline | `python run_experiment.py --condition baseline --modality vision --vision-consent --participant P03 --consent` |
+| vision, explicit target | `python run_experiment.py --condition explicit_target --modality vision --vision-consent --participant P04 --consent` |
+
+In the `vision` modality the language model also receives a few frames from the robot's own camera (`--vision-frames 3`, spread over the last `--vision-span 3` seconds, `--vision-detail low`) attached to the participant's latest message, so the robot can see and talk about the participant. **These images are uploaded to the language model provider**, hence the separate `--vision-consent` flag (stored as `image_upload_consent`). The exact frames sent are saved in `recordings/<n>/vision/` and logged in the `vision_inputs` table; the `modality` column is in `comparison_dataset.csv`. The three emotion detectors stay text-only in every scenario so results are comparable. If no frames are available or the model rejects images, the turn falls back to text only and the failure is logged.
+
+Data are stored in SQLite (`experiment.db`, sessions, turns, detections, targets, behaviours, recordings, turn segments, vision inputs). `comparison_dataset.csv` has one row per turn with `user_emotion`, `target_emotion`, `robot_emotion`, intensities, confidences and `response_latency`. Recordings go to `recordings/<n>/` (n = 1, 2, 3, ... per session; `session_id.txt` inside gives the database session id): `audio.wav` (audio only), `video_silent.mp4` (video without sound), `combined.mp4` (video with sound, robot voice mixed in when `--record-robot-voice` is used), plus `robot_voice.wav` and `.timestamps.csv` sidecars. A `clips/` folder in the same session folder holds one video+audio clip per conversation turn (`001_robot.mp4`, `002_user.mp4`, ... each with a `.txt` of the words spoken, plus `clips.csv` and the `turn_segments` table in the database); clip edges are trimmed to the actual speech. Use `--no-clips` to skip them. The silent and combined videos are H.264 and need `ffmpeg` (`brew install ffmpeg`); use `--no-combine` to keep only the raw recordings. Recording happens only after consent, with owner-only permissions; recordings are never sent to an API (only transcribed text is). Use `--retention-days` or `RECORDING_RETENTION_DAYS` to delete old recordings.
+
+Limitations: by default video and audio come from the robot itself through the Furhat Realtime API (`ws://<robot>:9000`), following Furhat's [reference recorder](https://github.com/FurhatRobotics/realtime-api-examples/tree/main/recorder): camera frames are un-mirrored, and video (constant frame rate) and audio (zero-filled gaps) are aligned on the robot's own timestamps, so they stay in sync. FFmpeg is not needed. Set `FURHAT_AUTH_KEY` in `.env` if the robot requires an access key. Only a physical robot delivers live camera frames, not Virtual Furhat. The robot's speaker can be recorded as a separate track (`--record-robot-voice`, file `*_robot_voice.wav`), so participant and robot speech are not mixed. The recording start stored in the database is the laptop time at which the first robot frame/audio arrived (robot and laptop clocks are not compared). The laptop sources (`--video-source laptop`, `--audio-source laptop`) use a single microphone that picks up both (echo). Furhat has no posture/locomotion or vocal-prosody control, so the mapping uses gestures, LED colour and a verbal style instruction. There is no experimenter dashboard because the project has no UI; the console prints the detected user/target emotions and recording status, and alerts the experimenter on failures.
+
 ## Documentation
 
 For detailed documentation see the inline documentation in the `expressive_furhat/` folder.
@@ -92,6 +147,8 @@ For detailed documentation see the inline documentation in the `expressive_furha
 │   ├── gesture_generation.py      # LLM-based gesture pipeline
 │   ├── background_gestures.py     # Gesture caching and playback
 │   └── prompts.py                 # LLM system prompts
+├── emotion_experiment/         # Baseline vs. explicit-target emotion experiment
+├── run_experiment.py           # Run one experimental session
 ├── main.py                     # Tutorial and demo
 ├── requirements.txt            # Python dependencies
 └── README.md                   # This file

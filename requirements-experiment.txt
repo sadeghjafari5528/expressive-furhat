@@ -1,0 +1,4 @@
+# Optional extras for the emotion experiment recording (not needed for --mock or tests)
+furhat-realtime-api>=3.0   # robot camera/microphone over the Realtime API
+opencv-python>=4.8         # MP4 encoding (and laptop webcam)
+sounddevice>=0.4           # only for --audio-source laptop
