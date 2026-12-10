@@ -19,3 +19,6 @@ results/
 /experiment.db
 /recordings/
 /exports/
+
+# Analysis output (contains participant transcripts)
+analysis/
