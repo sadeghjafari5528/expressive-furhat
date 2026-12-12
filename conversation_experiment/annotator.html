@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Emotion annotation</title>
+<style>
+:root{--robot:#6d4aff;--robot-bg:#f0ecff;--user:#0f9d70;--user-bg:#e5f7f0;--ink:#1d2433;--mute:#667085;--line:#e4e7ec}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:#f6f7fb;min-height:100vh}
+button{font:inherit;cursor:pointer}
+header{display:flex;align-items:center;gap:16px;padding:10px 20px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;margin-right:auto}
+header select,header .who{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font:inherit}
+.prog{min-width:220px}.prog small{color:var(--mute)}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:3px}
+.bar i{display:block;height:100%;width:0;background:var(--user);transition:width .3s}
+header a{color:var(--mute);font-size:13px}
+#timeline{display:flex;gap:6px;padding:12px 20px;overflow-x:auto;background:#fff;border-bottom:1px solid var(--line)}
+.chip{flex:none;width:34px;height:34px;border-radius:50%;border:3px solid transparent;display:grid;place-items:center;font-size:13px;font-weight:700;color:#fff;position:relative}
+.chip.robot{background:var(--robot)}.chip.user{background:var(--user)}
+.chip.todo{opacity:.4}.chip.sel{opacity:1;border-color:var(--ink);transform:scale(1.15)}
+.chip.done::after{content:"✓";position:absolute;right:-5px;top:-7px;background:#fff;color:var(--user);border-radius:50%;width:16px;height:16px;font-size:11px;line-height:16px;text-align:center;box-shadow:0 0 0 1px var(--line)}
+main{max-width:980px;margin:0 auto;padding:20px}
+.stage{border-radius:16px;overflow:hidden;background:#fff;border:2px solid var(--c);box-shadow:0 4px 18px #0001}
+.stage.robot{--c:var(--robot);--bg:var(--robot-bg)}.stage.user{--c:var(--user);--bg:var(--user-bg)}
+.banner{background:var(--c);color:#fff;padding:12px 20px;font-size:20px;font-weight:700;display:flex;align-items:center;gap:10px}
+.banner small{margin-left:auto;font-weight:500;font-size:14px;opacity:.9}
+.content{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;padding:20px;background:var(--bg);align-items:start}
+@media(max-width:760px){.content{grid-template-columns:1fr}}
+video{width:100%;border-radius:12px;background:#000;max-height:360px}
+.replay{margin:8px 0 14px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.bubble{background:#fff;border-radius:14px;padding:16px 18px;font-size:20px;line-height:1.4;box-shadow:0 1px 4px #0001;border-left:6px solid var(--c)}
+.prev{color:var(--mute);font-size:14px;margin-top:14px}
+.right{background:#fff;border-radius:14px;padding:16px;box-shadow:0 1px 4px #0001}
+.question{font-size:18px;font-weight:700}
+.question span{font-weight:400;color:var(--mute);font-size:14px;display:block;margin-top:2px}
+#emos{display:grid;grid-template-columns:1fr;gap:8px;padding:12px 0}
+.emo{text-align:left;padding:10px 14px;border:2px solid var(--line);border-radius:12px;background:#fff;position:relative;transition:.1s}
+.emo:hover{border-color:var(--c)}
+.emo b{font-size:16px}
+.emo p{margin:2px 0 0;font-size:12px;color:var(--mute);line-height:1.3}
+.emo kbd{position:absolute;right:10px;top:10px;background:#eef;border-radius:5px;padding:1px 6px;font-size:12px;color:var(--mute)}
+.emo.on{background:var(--c);border-color:var(--c);color:#fff}.emo.on p,.emo.on kbd{color:#fff;background:transparent}
+.actions{display:flex;gap:10px;padding-top:12px;align-items:center;border-top:1px solid var(--line);flex-wrap:wrap}
+.btn{padding:12px 20px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:600}
+.btn.primary{background:var(--c);color:#fff;border-color:var(--c);font-size:17px;margin-left:auto;padding:14px 28px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+#msg{color:#c0392b;font-weight:600}
+.help{color:var(--mute);font-size:13px;margin-top:14px;text-align:center}
+#overlay{position:fixed;inset:0;background:#1d2433cc;display:grid;place-items:center;z-index:10}
+#overlay .card{background:#fff;border-radius:16px;padding:28px;max-width:440px;text-align:left}
+#overlay input{width:100%;padding:10px;font-size:16px;border:1px solid var(--line);border-radius:8px;margin:12px 0}
+#overlay ul{padding-left:18px;color:var(--mute);font-size:14px}
+#done{text-align:center;padding:50px 20px}
+.legend{display:flex;gap:14px;font-size:13px;color:var(--mute);align-items:center;margin-left:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+</style></head><body>
+<header>
+ <h1>Emotion annotation</h1>
+ <div class="legend"><span><i style="background:var(--robot)"></i>Robot</span><span><i style="background:var(--user)"></i>Participant</span></div>
+ <span class="who" id="whoLabel" title="Click to change" style="cursor:pointer"></span>
+ <label>Conversation <select id="sess"></select></label>
+ <div class="prog"><small id="prog"></small><div class="bar"><i id="barfill"></i></div></div>
+ <a href="/api/export.csv">Download CSV</a>
+</header>
+<div id="timeline" title="Click a circle to jump to that turn"></div>
+<main>
+ <div id="done" hidden>
+  <h2>All clips in this conversation are annotated.</h2>
+  <p>Pick another conversation above, or go back and review any turn.</p>
+  <button class="btn" id="review">Review from the start</button>
+ </div>
+ <div class="stage robot" id="stage" hidden>
+  <div class="banner"><span id="who2"></span><small id="count"></small></div>
+  <div class="content">
+   <div class="left">
+    <video id="vid" controls autoplay playsinline></video>
+    <button class="replay" id="replay">Replay (R)</button>
+    <div class="bubble" id="text"></div><div class="prev" id="prev"></div>
+   </div>
+   <div class="right">
+    <div class="question" id="question"></div>
+    <div id="emos"></div>
+    <div class="actions">
+     <button class="btn" id="back">Back</button>
+     <button class="btn" id="clr">Clear</button>
+     <span id="msg"></span>
+     <button class="btn primary" id="save">Save &amp; next</button>
+    </div>
+   </div>
+  </div>
+ </div>
+ <div class="help">Shortcuts: <b>1–7</b> choose emotion · <b>Enter</b> save &amp; next · <b>←/→</b> navigate · <b>Space</b> play/pause · <b>R</b> replay</div>
+</main>
+<div id="overlay" hidden><div class="card">
+ <h2 style="margin-top:0">Welcome</h2>
+ <ul><li>You will watch short clips of a conversation between a <b style="color:var(--robot)">robot</b> and a <b style="color:var(--user)">participant</b>.</li>
+ <li>For each clip, pick the emotion the <b>speaker</b> shows — look at the face, voice and words.</li>
+ <li>The coloured banner always tells you who is speaking.</li></ul>
+ <label><b>Your name or initials</b></label>
+ <input id="nameIn" placeholder="e.g. Anna" autofocus>
+ <button class="btn primary" id="start" style="margin:0;width:100%">Start annotating</button>
+</div></div>
+<script>
+/*PRESET*/
+const $=id=>document.getElementById(id);
+const META={Disappointment:'Expected something better, let down',Disgust:'Revulsion, strong dislike',
+ Confusion:'Puzzled, does not understand',Neutral:'No clear emotion, flat',
+ Contentment:'Calm, quietly satisfied',Joy:'Happy, excited, delighted',Surprise:'Caught off guard, startled'};
+const SPEAKER={robot:'ROBOT is speaking',user:'PARTICIPANT is speaking'};
+let cfg,clips=[],idx=0,emotion=null,annotator=window.PRESET||localStorage.annotator||'';
+const session=()=>$('sess').value;
+const q=()=>'annotator='+encodeURIComponent(annotator);
+const esc=s=>s.replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
+async function api(url,opt){const r=await fetch(url,opt);if(!r.ok)throw new Error(await r.text());return r.json()}
+
+async function init(){
+ cfg=await api('/api/config');
+ $('sess').innerHTML=cfg.sessions.map(s=>`<option>${s}</option>`).join('');
+ $('emos').innerHTML=cfg.emotions.map((e,i)=>
+  `<button class="emo" data-e="${e.name}" title="${esc(e.definition)}"><kbd>${i+1}</kbd><b>${e.name}</b><p>${META[e.name]||''}</p></button>`).join('');
+ document.querySelectorAll('.emo').forEach(b=>b.onclick=()=>pick(b.dataset.e));
+ annotator?(setName(),load()):($('overlay').hidden=false);
+}
+function setName(){$('whoLabel').textContent=annotator;$('overlay').hidden=true}
+$('start').onclick=()=>{const v=$('nameIn').value.trim();if(!v)return;annotator=v;localStorage.annotator=v;setName();load()};
+$('nameIn').onkeydown=e=>{if(e.key=='Enter')$('start').click()};
+if(window.PRESET){$('whoLabel').style.cursor='default';$('whoLabel').title='Identified by your personal link'}
+else $('whoLabel').onclick=()=>{$('nameIn').value=annotator;$('overlay').hidden=false};
+
+async function load(first=true){
+ clips=await api(`/api/sessions/${session()}/clips?${q()}`);
+ const f=clips.findIndex(c=>!c.annotation);
+ idx=first?(f<0?0:f):idx;
+ $('done').hidden=!(first&&clips.length&&f<0);
+ render();
+}
+function render(){
+ const done=clips.filter(c=>c.annotation).length;
+ $('prog').textContent=`${done} of ${clips.length} clips done`;
+ $('barfill').style.width=(clips.length?100*done/clips.length:0)+'%';
+ $('timeline').innerHTML=clips.map((c,i)=>`<div class="chip ${c.speaker} ${c.annotation?'done':'todo'} ${i==idx?'sel':''}" data-i="${i}" title="${c.sequence}. ${c.speaker}${c.annotation?' – '+c.annotation.emotion:''}">${c.sequence}</div>`).join('');
+ document.querySelectorAll('.chip').forEach(d=>d.onclick=()=>{idx=+d.dataset.i;$('done').hidden=true;render()});
+ const sel=document.querySelector('.chip.sel');if(sel)sel.scrollIntoView({block:'nearest',inline:'center'});
+ $('stage').hidden=!clips.length||!$('done').hidden;
+ if(!clips.length||!$('done').hidden)return;
+ const c=clips[idx];
+ $('stage').className='stage '+c.speaker;
+ $('who2').textContent=SPEAKER[c.speaker]||SPEAKER.user;
+ $('count').textContent=`Turn ${idx+1} of ${clips.length}`;
+ $('question').innerHTML=`Which emotion does the ${c.speaker=='robot'?'robot':'participant'} express in this clip?<span>Judge the face, voice and words together.</span>`;
+ const src=`/media/${session()}/${c.file}`;
+ if(!$('vid').src.endsWith(src)){$('vid').src=src}
+ $('text').innerHTML=c.text?`“${esc(c.text)}”`:'<i>(no transcript)</i>';
+ const p=clips[idx-1];
+ $('prev').innerHTML=p?`Previous turn (${p.speaker}): “${esc(p.text.slice(0,140))}”`:'Start of the conversation';
+ emotion=c.annotation?c.annotation.emotion:null;
+ $('msg').textContent='';$('back').disabled=idx==0;
+ $('save').textContent=idx==clips.length-1?'Save & finish':'Save & next';
+ mark();
+}
+function mark(){
+ document.querySelectorAll('.emo').forEach(b=>b.classList.toggle('on',b.dataset.e==emotion));
+}
+function pick(e){emotion=e;$('msg').textContent='';mark()}
+async function save(){
+ if(!emotion){$('msg').textContent='Please choose an emotion first';return}
+ const c=clips[idx];
+ c.annotation=await api(`/api/sessions/${session()}/clips/${c.file}?${q()}`,{method:'PUT',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify({emotion})});
+ if(idx<clips.length-1){idx++;render()}
+ else{const open=clips.findIndex(x=>!x.annotation);if(open>=0){idx=open;render()}else{$('done').hidden=false;render()}}
+}
+$('save').onclick=save;
+$('back').onclick=()=>{if(idx>0){idx--;render()}};
+$('clr').onclick=async()=>{const c=clips[idx];await api(`/api/sessions/${session()}/clips/${c.file}?${q()}`,{method:'DELETE'});c.annotation=null;render()};
+$('replay').onclick=()=>{$('vid').currentTime=0;$('vid').play()};
+$('review').onclick=()=>{idx=0;$('done').hidden=true;render()};
+$('sess').onchange=()=>load();
+document.onkeydown=e=>{
+ if(['TEXTAREA','INPUT'].includes(e.target.tagName)||!clips.length||!$('overlay').hidden)return;
+ if(e.key>='1'&&e.key<='7'){pick(cfg.emotions[+e.key-1].name)}
+ else if(e.key=='Enter'){save()}
+ else if(e.key=='ArrowRight'&&idx<clips.length-1){idx++;render()}
+ else if(e.key=='ArrowLeft'&&idx>0){idx--;render()}
+ else if(e.key==' '){e.preventDefault();const v=$('vid');v.paused?v.play():v.pause()}
+ else if(e.key.toLowerCase()=='r'){$('replay').click()}
+};
+init();
+</script></body></html>
