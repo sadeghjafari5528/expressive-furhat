@@ -28,7 +28,7 @@ from pathlib import Path
 from emotion_experiment import BASELINE, CONDITIONS, EXPLICIT_TARGET
 from emotion_experiment.behavior import BehaviorExecutor
 from emotion_experiment.database import MODALITIES, ExperimentDB, utc_now
-from emotion_experiment.vision import DEFAULT_FRAMES, DEFAULT_SPAN, VisionSource
+from emotion_experiment.vision import VisionSource
 from emotion_experiment.detectors import (
     RobotResponseEmotionDetector,
     TargetEmotionSelector,
@@ -84,10 +84,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--vision-consent", action="store_true",
                    help="Participant consented to camera frames being sent to the language model "
                         "provider (required for --modality vision)")
-    p.add_argument("--vision-frames", type=int, default=DEFAULT_FRAMES,
-                   help="Number of camera frames shown to the model per turn")
-    p.add_argument("--vision-span", type=float, default=DEFAULT_SPAN,
-                   help="Frames are spread over this many seconds before the participant's turn ended")
     p.add_argument("--vision-detail", choices=("low", "high", "auto"), default="low",
                    help="Image detail level for the model (low is cheapest)")
     p.add_argument("--no-clips", action="store_true",
@@ -140,8 +136,7 @@ def build_components(args):
 
 def make_vision(args, provider, prepare=None) -> VisionSource:
     kwargs = {"prepare": prepare} if prepare else {}
-    return VisionSource(provider, frames=args.vision_frames, span=args.vision_span,
-                        detail=args.vision_detail, **kwargs)
+    return VisionSource(provider, detail=args.vision_detail, **kwargs)
 
 
 def make_robot_session(args, furhat_host: str, auth_key: str | None = None, session_factory=None):
@@ -258,6 +253,8 @@ def main() -> None:
         runner.opening(OPENING)
         turns = 0
         while args.max_turns is None or turns < args.max_turns:
+            if vision:
+                vision.begin_turn()
             if args.mock:
                 text = input("you> ").strip()
                 window = None
@@ -265,6 +262,8 @@ def main() -> None:
                 listen_started = utc_now()
                 text = robot.listen().message
                 window = (listen_started, utc_now())
+            if vision:
+                vision.end_turn()
             if text in ("", "NOMATCH"):
                 continue
             runner.run_turn(text, listen_window=window)

@@ -1,5 +1,7 @@
 import json
 import time
+import asyncio
+import base64
 
 import pytest
 
@@ -35,7 +37,7 @@ def runner_for(condition, vision, tmp_path, backend=None, consent=True, **kwargs
 
 
 def source(**kwargs):
-    return VisionSource(FakeFrameProvider(**kwargs), frames=3, prepare=lambda jpeg: jpeg)
+    return VisionSource(FakeFrameProvider(**kwargs), prepare=lambda jpeg: jpeg)
 
 
 def chat_calls(backend):
@@ -54,7 +56,7 @@ def test_vision_scenarios_send_frames_with_the_user_message(condition, tmp_path)
     runner.run_turn("what do you see?")
     runner.end()
     call = chat_calls(backend)[0]
-    assert image_count(call) == 3
+    assert image_count(call) == 1
     assert "[Vision]" in call["messages"][0]["content"]
     part = call["messages"][-1]["content"][1]
     assert part["image_url"]["url"].startswith("data:image/jpeg;base64,")
@@ -91,11 +93,11 @@ def test_history_keeps_text_only_and_frames_are_stored_and_logged(tmp_path):
     runner.end()
     assert all(isinstance(m["content"], str) for m in chat_calls(backend)[1]["messages"][:-1])
     rows = runner.db.query("SELECT * FROM vision_inputs ORDER BY captured_at, frame_index")
-    assert len(rows) == 6 and {r["status"] for r in rows} == {"sent"}
+    assert len(rows) == 2 and {r["status"] for r in rows} == {"sent"}
     assert rows[0]["model_name"] == "mock-llm" and rows[0]["image_detail"] == "low"
     folder = tmp_path / "1" / "vision"
     assert sorted(p.name for p in folder.iterdir()) == [
-        f"turn_00{t}_{k}.jpg" for t in (1, 2) for k in (1, 2, 3)]
+        f"turn_00{t}_1.jpg" for t in (1, 2)]
     session = runner.db.query("SELECT modality, image_upload_consent FROM experiment_sessions")[0]
     assert session == {"modality": "vision", "image_upload_consent": 1}
     assert comparison_rows(runner.db)[0]["modality"] == "vision"
@@ -137,13 +139,13 @@ def test_rejected_images_fall_back_to_text_and_are_recorded(tmp_path):
 def test_robot_camera_is_shared_between_recording_and_vision():
     FakeRealtimeClient.instances.clear()
     session = FurhatRealtimeSession("h", client_factory=FakeRealtimeClient, camera_fps=50)
-    vision = VisionSource(session, frames=3, span=5.0, prepare=lambda jpeg: jpeg)
+    vision = VisionSource(session, prepare=lambda jpeg: jpeg)
     video = session.camera(decoder=lambda j: j)
     vision.start()
     video.open()
     time.sleep(0.4)
     frames = vision.capture()
-    assert 1 <= len(frames) <= 3 and frames[0].jpeg == b"jpeg-bytes"
+    assert len(frames) == 1 and frames[0].jpeg == b"jpeg-bytes"
     client = FakeRealtimeClient.instances[0]
     assert client.requests.count(("camera_start", None)) == 1  # one subscription for both users
     video.close()
@@ -162,6 +164,88 @@ def test_recent_frames_are_spread_over_the_window_and_stale_streams_are_empty():
     assert picked[-1] == 9 and picked == sorted(picked) and len(picked) == 3
     session.last_frame_monotonic = time.monotonic() - 60
     assert session.recent_jpegs(3, 3) == []
+
+
+@pytest.mark.parametrize(
+    ("duration", "expected"),
+    [(0.5, [0]), (3.2, [0, 1, 2, 3]), (10.0, list(range(10))),
+     (10.1, list(range(10))),
+     (25.0, [0, 3, 5, 8, 10, 13, 15, 18, 20, 23])],
+)
+def test_turn_frames_cover_the_full_listening_window(duration, expected):
+    class TimedProvider(FakeFrameProvider):
+        def end_vision_turn(self):
+            return duration, [(i + 0.1, f"time-{i}", bytes([i]))
+                              for i in range(int(duration) + 1) if i + 0.1 < duration]
+
+    vision = VisionSource(TimedProvider(), prepare=lambda jpeg: jpeg)
+    vision.begin_turn()
+    vision.end_turn()
+    frames = vision.capture()
+    assert [frame.jpeg[0] for frame in frames] == expected
+    assert [frame.captured_at for frame in frames] == [f"time-{i}" for i in expected]
+
+
+def test_missing_time_slots_do_not_reuse_frames():
+    class SparseProvider(FakeFrameProvider):
+        def end_vision_turn(self):
+            return 20.0, [(0.1, "first", b"a"), (19.1, "last", b"b")]
+
+    vision = VisionSource(SparseProvider(), prepare=lambda jpeg: jpeg)
+    vision.begin_turn()
+    vision.end_turn()
+    assert [frame.jpeg for frame in vision.capture()] == [b"a", b"b"]
+
+
+def test_long_turn_images_are_sent_and_logged(tmp_path):
+    class LongTurnProvider(FakeFrameProvider):
+        def end_vision_turn(self):
+            return 25.0, [(i + 0.1, f"time-{i:02}", bytes([i])) for i in range(25)]
+
+    vision = VisionSource(LongTurnProvider(), prepare=lambda jpeg: jpeg)
+    runner, backend, _ = runner_for(BASELINE, vision, tmp_path)
+    runner.start()
+    vision.begin_turn()
+    vision.end_turn()
+    runner.run_turn("hello")
+    runner.end()
+    assert image_count(chat_calls(backend)[0]) == 10
+    rows = runner.db.query("SELECT captured_at FROM vision_inputs ORDER BY frame_index")
+    assert [row["captured_at"] for row in rows] == [
+        f"time-{i:02}" for i in (0, 3, 5, 8, 10, 13, 15, 18, 20, 23)]
+
+
+def test_empty_turn_does_not_use_earlier_camera_frames():
+    class EmptyTurnProvider(FakeFrameProvider):
+        def end_vision_turn(self):
+            return 1.0, []
+
+    vision = VisionSource(EmptyTurnProvider(), prepare=lambda jpeg: jpeg)
+    vision.begin_turn()
+    vision.end_turn()
+    assert vision.capture() == []
+
+
+def test_long_turn_survives_recent_frame_buffer_limit(monkeypatch):
+    session = FurhatRealtimeSession("h")
+    clock = [100.0]
+    monkeypatch.setattr("emotion_experiment.furhat_streams.time.monotonic", lambda: clock[0])
+    vision = VisionSource(session, prepare=lambda jpeg: jpeg)
+    vision.begin_turn()
+
+    async def stream():
+        for i in range(300):
+            clock[0] = 100.0 + i / 10
+            await session._on_camera({
+                "timestamp": 1000 + i / 10,
+                "image": base64.b64encode(str(i).encode()).decode(),
+            })
+
+    asyncio.run(stream())
+    clock[0] = 130.0
+    vision.end_turn()
+    assert len(session.frames) == 240
+    assert [int(frame.jpeg) for frame in vision.capture()] == list(range(0, 300, 30))
 
 
 def test_database_migration_adds_modality_to_an_old_file(tmp_path):

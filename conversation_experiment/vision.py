@@ -1,7 +1,7 @@
-"""Vision input: recent camera frames shown to the language model.
+"""Vision input: camera frames from the participant's turn shown to the language model.
 
-In the ``vision`` modality the robot's own camera frames (from the last few
-seconds, i.e. while the participant spoke) are attached to the participant's
+In the ``vision`` modality the robot's own camera frames from while the
+participant was being listened to are attached to the participant's
 latest message, so the robot can see the participant and talk about what it
 sees. The frames are:
 
@@ -18,6 +18,7 @@ that the measurements are comparable across the four scenarios.
 
 import base64
 import logging
+import math
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
@@ -25,13 +26,12 @@ from emotion_experiment.database import utc_now
 
 logger = logging.getLogger("emotion_experiment.vision")
 
-DEFAULT_FRAMES = 3
-DEFAULT_SPAN = 3.0
+MAX_FRAMES = 10
 DEFAULT_WIDTH = 512
 
 VISION_NOTE = (
     "\n\n[Vision]\nYou can see the participant through your camera. The attached images "
-    "are frames from the last few seconds, oldest first. Use what you see naturally, "
+    "are frames from the participant's turn, oldest first. Use what you see naturally, "
     "as a friend who is in the room would (for example their expression, posture, what "
     "they hold or wear, or their surroundings), but do not over-describe, do not guess "
     "who they are, and do not mention image files or frames."
@@ -42,6 +42,8 @@ class FrameProvider(Protocol):
     def acquire(self, user: str) -> None: ...
     def release(self, user: str) -> None: ...
     def recent_jpegs(self, span: float, count: int) -> list[tuple[float, bytes]]: ...
+    def begin_vision_turn(self) -> None: ...
+    def end_vision_turn(self) -> tuple[float, list[tuple[float, str, bytes]]]: ...
 
 
 @dataclass
@@ -79,18 +81,15 @@ class VisionSource:
     def __init__(
         self,
         provider: FrameProvider,
-        frames: int = DEFAULT_FRAMES,
-        span: float = DEFAULT_SPAN,
         detail: str = "low",
         prepare: Callable[[bytes], bytes] = opencv_prepare,
     ):
-        if frames < 1:
-            raise ValueError("At least one frame is required")
         if detail not in ("low", "high", "auto"):
             raise ValueError("detail must be low, high or auto")
-        self.provider, self.frames, self.span = provider, frames, span
+        self.provider = provider
         self.detail, self._prepare = detail, prepare
         self.started = False
+        self._turn: tuple[float, list[tuple[float, str, bytes]]] | None = None
 
     def start(self) -> None:
         self.provider.acquire("vision")
@@ -101,11 +100,30 @@ class VisionSource:
             self.provider.release("vision")
             self.started = False
 
+    def begin_turn(self) -> None:
+        self._turn = None
+        self.provider.begin_vision_turn()
+
+    def end_turn(self) -> None:
+        self._turn = self.provider.end_vision_turn()
+
     def capture(self) -> list[VisionFrame]:
         """Frames for the current turn, oldest first; ``[]`` if the camera is not delivering."""
-        captured = utc_now()
+        if self._turn is None:
+            candidates = [(0.0, utc_now(), jpeg)
+                          for _, jpeg in self.provider.recent_jpegs(0, 1)]
+        else:
+            duration, candidates = self._turn
+            self._turn = None
+            slots = min(MAX_FRAMES, max(1, math.ceil(duration)))
+            width = duration / slots if duration > MAX_FRAMES else 1.0
+            selected = {}
+            for offset, captured, jpeg in candidates:
+                slot = min(int(offset / width), slots - 1)
+                selected.setdefault(slot, (offset, captured, jpeg))
+            candidates = [selected[slot] for slot in sorted(selected)]
         result = []
-        for _, jpeg in self.provider.recent_jpegs(self.span, self.frames):
+        for _, captured, jpeg in candidates:
             try:
                 result.append(VisionFrame(self._prepare(jpeg), captured))
             except Exception as error:

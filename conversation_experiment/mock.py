@@ -3,6 +3,7 @@
 import json
 import time
 
+from emotion_experiment.database import utc_now
 from emotion_experiment.recording import SourceError
 from emotion_experiment.tagset import EMOTIONS
 
@@ -191,3 +192,11 @@ class FakeFrameProvider:
         if not self.available:
             return []
         return [(float(i), b"\xff\xd8fake-jpeg-%d\xff\xd9" % i) for i in range(count)]
+
+    def begin_vision_turn(self) -> None:
+        self.turn_started = time.monotonic()
+
+    def end_vision_turn(self) -> tuple[float, list[tuple[float, str, bytes]]]:
+        duration = time.monotonic() - self.turn_started
+        frames = [(0.0, utc_now(), b"\xff\xd8fake-jpeg-0\xff\xd9")] if self.available else []
+        return duration, frames

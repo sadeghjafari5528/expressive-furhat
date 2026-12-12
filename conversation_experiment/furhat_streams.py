@@ -96,6 +96,8 @@ class FurhatRealtimeSession:
         self.last_frame_monotonic: float | None = None
         self.frames: collections.deque = collections.deque(maxlen=240)  # (timestamp, jpeg)
         self.frames_changed = threading.Condition()
+        self._vision_started: float | None = None
+        self._vision_frames: list[tuple[float, str, bytes]] = []
         self.mic_queue: queue.Queue = queue.Queue(maxsize=1000)
         self.speaker_queue: queue.Queue = queue.Queue(maxsize=1000)
 
@@ -127,6 +129,21 @@ class FurhatRealtimeSession:
             return window
         step = (len(window) - 1) / max(count - 1, 1)
         return [window[round(i * step)] for i in range(count)]
+
+    def begin_vision_turn(self) -> None:
+        with self.frames_changed:
+            self._vision_started = time.monotonic()
+            self._vision_frames = []
+
+    def end_vision_turn(self) -> tuple[float, list[tuple[float, str, bytes]]]:
+        with self.frames_changed:
+            if self._vision_started is None:
+                raise RuntimeError("Vision turn was not started")
+            duration = time.monotonic() - self._vision_started
+            frames = self._vision_frames
+            self._vision_started = None
+            self._vision_frames = []
+        return duration, frames
 
     @property
     def connected(self) -> bool:
@@ -240,7 +257,13 @@ class FurhatRealtimeSession:
         self._observe(timestamp)
         self.last_frame_monotonic = time.monotonic()
         with self.frames_changed:
-            self.frames.append((timestamp, base64.b64decode(image)))
+            jpeg = base64.b64decode(image)
+            self.frames.append((timestamp, jpeg))
+            if self._vision_started is not None:
+                offset = self.last_frame_monotonic - self._vision_started
+                if offset >= 0 and (not self._vision_frames
+                                    or int(offset) > int(self._vision_frames[-1][0])):
+                    self._vision_frames.append((offset, utc_now(), jpeg))
             self.frames_changed.notify_all()
 
     async def _on_audio(self, event: dict) -> None:
