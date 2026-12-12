@@ -5,10 +5,10 @@ import time
 
 import pytest
 
-from emotion_experiment import media_mux
-from emotion_experiment.database import ExperimentDB
-from emotion_experiment.mock import FakeAudioSource
-from emotion_experiment.recording import AudioRecorder, RecordingManager, VideoRecorder
+from conversation_experiment import media_mux
+from conversation_experiment.database import ExperimentDB
+from conversation_experiment.mock import FakeAudioSource
+from conversation_experiment.recording import AudioRecorder, RecordingManager, VideoRecorder
 
 pytestmark = pytest.mark.skipif(
     shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None, reason="ffmpeg not installed")

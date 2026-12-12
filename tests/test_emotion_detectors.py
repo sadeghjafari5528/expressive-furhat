@@ -5,8 +5,8 @@ from unittest.mock import Mock
 import pytest
 from openai import APITimeoutError, RateLimitError
 
-from emotion_experiment import prompts, tagset
-from emotion_experiment.detectors import (
+from conversation_experiment import prompts, tagset
+from conversation_experiment.detectors import (
     ResponseValidationError,
     RobotResponseEmotionDetector,
     TargetEmotionSelector,
@@ -14,8 +14,8 @@ from emotion_experiment.detectors import (
     parse_detection,
     parse_target_selection,
 )
-from emotion_experiment.llm import LLMError, OpenAIBackend
-from emotion_experiment.mock import MockLLMBackend
+from conversation_experiment.llm import LLMError, OpenAIBackend
+from conversation_experiment.mock import MockLLMBackend
 
 SEVEN = ["Disappointment", "Disgust", "Confusion", "Neutral", "Contentment", "Joy", "Surprise"]
 

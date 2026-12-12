@@ -19,20 +19,20 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Callable
 
-from emotion_experiment import BASELINE, EXPLICIT_TARGET, CONDITIONS, SOFTWARE_VERSION
-from emotion_experiment.behavior import BehaviorExecutor, BehaviorRecord
-from emotion_experiment.database import ExperimentDB, utc_now
-from emotion_experiment.detectors import (
+from conversation_experiment import BASELINE, EXPLICIT_TARGET, CONDITIONS, SOFTWARE_VERSION
+from conversation_experiment.behavior import BehaviorExecutor, BehaviorRecord
+from conversation_experiment.database import ExperimentDB, utc_now
+from conversation_experiment.detectors import (
     DetectionResult,
     RobotResponseEmotionDetector,
     TargetEmotionSelector,
     TargetSelectionResult,
     UserEmotionDetector,
 )
-from emotion_experiment.llm import LLMBackend
-from emotion_experiment.recording import RecordingManager, next_session_folder
-from emotion_experiment.vision import VISION_NOTE, VisionSource
-from emotion_experiment.tagset import validate_label
+from conversation_experiment.llm import LLMBackend
+from conversation_experiment.recording import RecordingManager, next_session_folder
+from conversation_experiment.vision import VISION_NOTE, VisionSource
+from conversation_experiment.tagset import validate_label
 
 logger = logging.getLogger("emotion_experiment.pipeline")
 
@@ -198,7 +198,7 @@ class ExperimentRunner:
                 if result.status == "failed":
                     self.notifier(f"{result.media_type} recording failed: {result.error}")
             if self.make_clips:
-                from emotion_experiment.clips import make_turn_clips
+                from conversation_experiment.clips import make_turn_clips
 
                 try:
                     self.clips = make_turn_clips(self.db, self.session_id, self.notifier)

@@ -32,8 +32,8 @@ import queue
 import threading
 import time
 
-from emotion_experiment.database import utc_now
-from emotion_experiment.recording import SourceError
+from conversation_experiment.database import utc_now
+from conversation_experiment.recording import SourceError
 
 logger = logging.getLogger("emotion_experiment.furhat_streams")
 

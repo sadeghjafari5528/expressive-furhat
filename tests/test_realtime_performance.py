@@ -2,7 +2,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-import realtime_performance
+import story_experiment.realtime_performance as realtime_performance
 
 
 def test_predict_emotion_sends_story_without_actual_label():

@@ -15,7 +15,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from emotion_experiment.tagset import format_tagset
+from conversation_experiment.tagset import format_tagset
 
 USER_EMOTION_PROMPT = "USER_EMOTION_PROMPT"
 ROBOT_RESPONSE_EMOTION_PROMPT = "ROBOT_RESPONSE_EMOTION_PROMPT"

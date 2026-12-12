@@ -25,18 +25,18 @@ import logging
 import os
 from pathlib import Path
 
-from emotion_experiment import BASELINE, CONDITIONS, EXPLICIT_TARGET
-from emotion_experiment.behavior import BehaviorExecutor
-from emotion_experiment.database import MODALITIES, ExperimentDB, utc_now
-from emotion_experiment.vision import VisionSource
-from emotion_experiment.detectors import (
+from conversation_experiment import BASELINE, CONDITIONS, EXPLICIT_TARGET
+from conversation_experiment.behavior import BehaviorExecutor
+from conversation_experiment.database import MODALITIES, ExperimentDB, utc_now
+from conversation_experiment.vision import VisionSource
+from conversation_experiment.detectors import (
     RobotResponseEmotionDetector,
     TargetEmotionSelector,
     UserEmotionDetector,
 )
-from emotion_experiment.export import export_all
-from emotion_experiment.pipeline import ExperimentRunner, ResponseGenerator
-from emotion_experiment.recording import (
+from conversation_experiment.export import export_all
+from conversation_experiment.pipeline import ExperimentRunner, ResponseGenerator
+from conversation_experiment.recording import (
     AudioRecorder,
     OpenCVFrameSource,
     RecordingManager,
@@ -99,7 +99,7 @@ def build_components(args):
     recorders = []
     vision = None
     if args.mock:
-        from emotion_experiment.mock import (
+        from conversation_experiment.mock import (
             FakeAudioSource, FakeFrameSource, FakeVideoWriter, MockLLMBackend, MockRobot,
         )
 
@@ -111,7 +111,7 @@ def build_components(args):
         if args.record_audio:
             recorders.append(AudioRecorder(FakeAudioSource(), args.recordings_dir))
         if args.modality == "vision":
-            from emotion_experiment.mock import FakeFrameProvider
+            from conversation_experiment.mock import FakeFrameProvider
 
             vision = make_vision(args, FakeFrameProvider(), prepare=lambda jpeg: jpeg)
         return robot, backend, recorders, vision
@@ -119,7 +119,7 @@ def build_components(args):
     import config
     from openai import OpenAI
 
-    from emotion_experiment.llm import OpenAIBackend
+    from conversation_experiment.llm import OpenAIBackend
     from expressive_furhat.expressive_remote_api import ExpressiveRemoteAPI
 
     client = OpenAI(api_key=config.OPENAI_API_KEY)
@@ -141,7 +141,7 @@ def make_vision(args, provider, prepare=None) -> VisionSource:
 
 def make_robot_session(args, furhat_host: str, auth_key: str | None = None, session_factory=None):
     """One Realtime API connection, shared by video/audio recording and vision."""
-    from emotion_experiment.furhat_streams import FurhatRealtimeSession
+    from conversation_experiment.furhat_streams import FurhatRealtimeSession
 
     fps = args.fps or (10 if args.video_source == "robot" else 30)
     return (session_factory or FurhatRealtimeSession)(

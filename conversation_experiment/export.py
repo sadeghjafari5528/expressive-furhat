@@ -11,7 +11,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from emotion_experiment.database import ExperimentDB
+from conversation_experiment.database import ExperimentDB
 
 COMPARISON_COLUMNS = [
     "session_id", "participant_id", "condition", "modality", "turn_id", "turn_index",

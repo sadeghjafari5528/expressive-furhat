@@ -18,8 +18,8 @@ import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from emotion_experiment.database import utc_now
-from emotion_experiment.tagset import EMOTIONS, validate_label
+from conversation_experiment.database import utc_now
+from conversation_experiment.tagset import EMOTIONS, validate_label
 
 logger = logging.getLogger("emotion_experiment.behavior")
 

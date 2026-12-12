@@ -5,11 +5,11 @@ import threading
 import time
 import wave
 
-from emotion_experiment.database import ExperimentDB
-from emotion_experiment.furhat_streams import FurhatRealtimeSession
-from emotion_experiment.mock import FakeVideoWriter, FakeFrame
-from emotion_experiment.recording import AudioRecorder, RecordingManager, VideoRecorder
-from run_experiment import build_parser, build_recorders
+from conversation_experiment.database import ExperimentDB
+from conversation_experiment.furhat_streams import FurhatRealtimeSession
+from conversation_experiment.mock import FakeVideoWriter, FakeFrame
+from conversation_experiment.recording import AudioRecorder, RecordingManager, VideoRecorder
+from conversation_experiment.run_experiment import build_parser, build_recorders
 
 
 class FakeRealtimeClient:
@@ -181,7 +181,7 @@ def test_cli_laptop_sources_do_not_open_a_robot_session(tmp_path):
 
 
 def test_normalize_timestamp_accepts_seconds_and_milliseconds():
-    from emotion_experiment.furhat_streams import normalize_timestamp
+    from conversation_experiment.furhat_streams import normalize_timestamp
 
     assert normalize_timestamp(1_700_000_000.5) == 1_700_000_000.5
     assert normalize_timestamp(1_700_000_000_500) == 1_700_000_000.5
@@ -192,7 +192,7 @@ def test_camera_frames_are_unmirrored():
     import cv2
     import numpy as np
 
-    from emotion_experiment.furhat_streams import opencv_jpeg_decoder
+    from conversation_experiment.furhat_streams import opencv_jpeg_decoder
 
     mirrored = np.zeros((20, 40, 3), np.uint8)
     mirrored[:, :20] = (0, 0, 255)  # red on the left in the robot's (mirrored) image
@@ -222,7 +222,7 @@ def test_speaker_track_is_zero_filled_so_it_stays_aligned_with_the_microphone(tm
 def test_audio_gaps_in_robot_timestamps_are_filled_with_silence():
     import queue as queue_module
 
-    from emotion_experiment.furhat_streams import FurhatAudioSource
+    from conversation_experiment.furhat_streams import FurhatAudioSource
 
     session = FurhatRealtimeSession("h", sample_rate=1000)
     session.origin_ts = 100.0

@@ -24,7 +24,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from emotion_experiment.tagset import EMOTIONS
+from conversation_experiment.tagset import EMOTIONS
 
 PALETTE = {
     "Disappointment": "#4c78a8", "Disgust": "#7f9c3b", "Confusion": "#f2a541",

@@ -27,8 +27,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Callable
 
-from emotion_experiment.database import ExperimentDB
-from emotion_experiment.media_mux import MuxError, _run, ffmpeg_path
+from conversation_experiment.database import ExperimentDB
+from conversation_experiment.media_mux import MuxError, _run, ffmpeg_path
 
 logger = logging.getLogger("emotion_experiment.clips")
 

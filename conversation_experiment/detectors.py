@@ -16,15 +16,15 @@ import re
 import time
 from dataclasses import asdict, dataclass
 
-from emotion_experiment.llm import LLMBackend, LLMError
-from emotion_experiment.prompts import (
+from conversation_experiment.llm import LLMBackend, LLMError
+from conversation_experiment.prompts import (
     ROBOT_RESPONSE_EMOTION_PROMPT,
     TARGET_EMOTION_SELECTION_PROMPT,
     USER_EMOTION_PROMPT,
     Prompt,
     get_prompt,
 )
-from emotion_experiment.tagset import InvalidEmotionLabel, load_definitions, validate_label
+from conversation_experiment.tagset import InvalidEmotionLabel, load_definitions, validate_label
 
 USER = "user"
 ROBOT_RESPONSE = "robot_response"

@@ -3,9 +3,9 @@
 import json
 import time
 
-from emotion_experiment.database import utc_now
-from emotion_experiment.recording import SourceError
-from emotion_experiment.tagset import EMOTIONS
+from conversation_experiment.database import utc_now
+from conversation_experiment.recording import SourceError
+from conversation_experiment.tagset import EMOTIONS
 
 _KEYWORDS = {
     "Disappointment": ("disappoint", "let down", "expected", "unfortunately"),
@@ -41,7 +41,7 @@ class MockLLMBackend:
         self.json_override = json_override
 
     def complete_json(self, system: str, user: str) -> str:
-        from emotion_experiment.llm import LLMError
+        from conversation_experiment.llm import LLMError
 
         self.calls.append({"kind": "json", "system": system, "user": user})
         if self.fail_json:

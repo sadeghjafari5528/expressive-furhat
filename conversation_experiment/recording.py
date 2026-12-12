@@ -31,7 +31,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Protocol
 
-from emotion_experiment.database import ExperimentDB, utc_now
+from conversation_experiment.database import ExperimentDB, utc_now
 
 logger = logging.getLogger("emotion_experiment.recording")
 
@@ -374,7 +374,7 @@ class RecordingManager:
 
     def _combine(self, named: list) -> None:
         """Create the silent H.264 video and the combined video; log the latter."""
-        from emotion_experiment.media_mux import finalize_session_media
+        from conversation_experiment.media_mux import finalize_session_media
 
         combined = finalize_session_media(named, self.notifier)
         if combined is not None:

@@ -12,9 +12,9 @@ import threading
 import uuid
 from datetime import datetime, timezone
 
-from emotion_experiment import CONDITIONS
-from emotion_experiment.detectors import DetectionResult, TargetSelectionResult
-from emotion_experiment.tagset import EMOTIONS
+from conversation_experiment import CONDITIONS
+from conversation_experiment.detectors import DetectionResult, TargetSelectionResult
+from conversation_experiment.tagset import EMOTIONS
 
 CONSENT_STATUSES = ("granted", "not_granted", "pending")
 MODALITIES = ("text", "vision")

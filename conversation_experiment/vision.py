@@ -22,7 +22,7 @@ import math
 from dataclasses import dataclass
 from typing import Callable, Protocol
 
-from emotion_experiment.database import utc_now
+from conversation_experiment.database import utc_now
 
 logger = logging.getLogger("emotion_experiment.vision")
 

@@ -5,19 +5,19 @@ import base64
 
 import pytest
 
-from emotion_experiment import BASELINE, EXPLICIT_TARGET
-from emotion_experiment.behavior import BehaviorExecutor
-from emotion_experiment.database import ExperimentDB
-from emotion_experiment.detectors import (
+from conversation_experiment import BASELINE, EXPLICIT_TARGET
+from conversation_experiment.behavior import BehaviorExecutor
+from conversation_experiment.database import ExperimentDB
+from conversation_experiment.detectors import (
     RobotResponseEmotionDetector,
     TargetEmotionSelector,
     UserEmotionDetector,
 )
-from emotion_experiment.export import comparison_rows
-from emotion_experiment.furhat_streams import FurhatRealtimeSession
-from emotion_experiment.mock import FakeFrameProvider, MockLLMBackend, MockRobot
-from emotion_experiment.pipeline import ConsentError, ExperimentRunner, ResponseGenerator
-from emotion_experiment.vision import VisionSource
+from conversation_experiment.export import comparison_rows
+from conversation_experiment.furhat_streams import FurhatRealtimeSession
+from conversation_experiment.mock import FakeFrameProvider, MockLLMBackend, MockRobot
+from conversation_experiment.pipeline import ConsentError, ExperimentRunner, ResponseGenerator
+from conversation_experiment.vision import VisionSource
 from tests.test_furhat_streams import FakeRealtimeClient
 
 
@@ -268,7 +268,7 @@ def test_opencv_prepare_unmirrors_and_downscales():
     cv2 = pytest.importorskip("cv2")
     import numpy as np
 
-    from emotion_experiment.vision import opencv_prepare
+    from conversation_experiment.vision import opencv_prepare
 
     image = np.zeros((100, 1000, 3), np.uint8)
     image[:, :500] = (0, 0, 255)  # red on the left of the mirrored robot image

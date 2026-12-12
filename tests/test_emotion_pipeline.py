@@ -5,30 +5,30 @@ import wave
 
 import pytest
 
-from emotion_experiment import BASELINE, EXPLICIT_TARGET
-from emotion_experiment.behavior import BehaviorExecutor
-from emotion_experiment.database import ExperimentDB
-from emotion_experiment.detectors import (
+from conversation_experiment import BASELINE, EXPLICIT_TARGET
+from conversation_experiment.behavior import BehaviorExecutor
+from conversation_experiment.database import ExperimentDB
+from conversation_experiment.detectors import (
     RobotResponseEmotionDetector,
     TargetEmotionSelector,
     UserEmotionDetector,
 )
-from emotion_experiment.export import comparison_rows, export_all, session_json, summary_report
-from emotion_experiment.mock import (
+from conversation_experiment.export import comparison_rows, export_all, session_json, summary_report
+from conversation_experiment.mock import (
     FakeAudioSource,
     FakeFrameSource,
     FakeVideoWriter,
     MockLLMBackend,
     MockRobot,
 )
-from emotion_experiment.pipeline import ConsentError, ExperimentRunner, ResponseGenerator
-from emotion_experiment.recording import (
+from conversation_experiment.pipeline import ConsentError, ExperimentRunner, ResponseGenerator
+from conversation_experiment.recording import (
     AudioRecorder,
     RecordingManager,
     VideoRecorder,
     purge_expired_recordings,
 )
-from emotion_experiment.tagset import EMOTIONS
+from conversation_experiment.tagset import EMOTIONS
 
 
 def make_runner(condition, db=None, backend=None, robot=None, recorders=None, **kwargs):

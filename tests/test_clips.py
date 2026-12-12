@@ -8,13 +8,13 @@ import wave
 
 import pytest
 
-from emotion_experiment import BASELINE
-from emotion_experiment.clips import make_turn_clips, speech_bounds
-from emotion_experiment.database import ExperimentDB, utc_now
-from emotion_experiment.detectors import RobotResponseEmotionDetector, UserEmotionDetector
-from emotion_experiment.mock import MockLLMBackend, MockRobot
-from emotion_experiment.pipeline import ExperimentRunner, ResponseGenerator
-from emotion_experiment.recording import AudioRecorder, RecordingManager, VideoRecorder
+from conversation_experiment import BASELINE
+from conversation_experiment.clips import make_turn_clips, speech_bounds
+from conversation_experiment.database import ExperimentDB, utc_now
+from conversation_experiment.detectors import RobotResponseEmotionDetector, UserEmotionDetector
+from conversation_experiment.mock import MockLLMBackend, MockRobot
+from conversation_experiment.pipeline import ExperimentRunner, ResponseGenerator
+from conversation_experiment.recording import AudioRecorder, RecordingManager, VideoRecorder
 
 RATE = 8000
 

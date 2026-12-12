@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from emotion_experiment.recording import RecordingResult
+from conversation_experiment.recording import RecordingResult
 
 logger = logging.getLogger("emotion_experiment.media_mux")
 

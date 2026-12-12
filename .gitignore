@@ -1,6 +1,5 @@
 .env
 .DS_Store
-results/
 
 /.vscode/**
 !/.vscode/extensions.json
@@ -16,9 +15,10 @@ results/
 **/.pytest_cache/
 
 # Emotion experiment data (participant recordings and databases must never be committed)
-/experiment.db
-/recordings/
-/exports/
+/conversation_experiment/experiment.db
+/conversation_experiment/recordings/
+/conversation_experiment/exports/
+/conversation_experiment/analysis/
 
-# Analysis output (contains participant transcripts)
-analysis/
+# Story experiment data (participant recordings and databases must never be committed)
+/story_experiment/results/
