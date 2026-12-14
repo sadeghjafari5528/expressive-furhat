@@ -50,7 +50,7 @@ Set your OpenAI API key in the code or as an environment variable, or configure 
 ### Compare story emotions
 
 With `OPENAI_API_KEY` set (in the environment or `.env`), run
-`python realtime_performance.py` to predict the dominant emotion of each
+`python -m story_experiment.realtime_performance` from the repository root to predict the dominant emotion of each
 configured story with GPT-4o mini. The script prints the configured actual
 label and the predicted label; only the story text and possible labels are
 sent to the model. This makes one OpenAI API request per story.
@@ -89,44 +89,66 @@ Additionally, `BackgroundGesturesThread`, `GazeAversionThread`, and `GestureGene
 
 ## Emotion experiment (baseline vs. explicit target emotion)
 
-`emotion_experiment/` compares two conditions on the Furhat robot (the project's robot is a Furhat head, not a four-legged robot; its Remote API only offers gestures, LEDs and speech):
+`conversation_experiment/` compares two conditions on the Furhat robot (the project's robot is a Furhat head, not a four-legged robot; its Remote API only offers gestures, LEDs and speech):
 
 - **baseline**: default expressive behaviour (`react_to_text` without emotion). No target emotion exists anywhere in the response path. Detector 1 (user emotion) and Detector 2 (robot-expressed emotion) only observe, in background threads.
 - **explicit_target**: Detector 1 → Detector 3 (target emotion + intensity) → the target is passed to response generation, to `react_to_text(..., emotion=target)` and to the emotion-to-behaviour mapping → Detector 2 independently measures the emotion the robot actually expressed (it never receives the target).
 
-All detectors use the seven project emotions defined in `emotion_experiment/tagset.py` (Disappointment, Disgust, Confusion, Neutral, Contentment, Joy, Surprise). Definitions, the three prompts (`prompts.py`) and the behaviour mapping (`behavior.py`) can be overridden with JSON files via `EMOTION_DEFINITIONS_FILE`, `EMOTION_PROMPTS_FILE` and `EMOTION_BEHAVIOR_MAP_FILE`. Every prediction stores the model name and prompt version.
+All detectors use the seven project emotions defined in `conversation_experiment/tagset.py` (Disappointment, Disgust, Confusion, Neutral, Contentment, Joy, Surprise). Definitions, the three prompts (`prompts.py`) and the behaviour mapping (`behavior.py`) can be overridden with JSON files via `EMOTION_DEFINITIONS_FILE`, `EMOTION_PROMPTS_FILE` and `EMOTION_BEHAVIOR_MAP_FILE`. Every prediction stores the model name and prompt version.
 
+Run these commands from the repository root:
 ```bash
 # Needs OPENAI_API_KEY and FURHAT_IP (e.g. in .env). Consent must be confirmed with --consent.
-python run_experiment.py --condition baseline --participant P01 --consent
-python run_experiment.py --condition explicit_target --participant P02 --consent
+python -m conversation_experiment.run_experiment --condition baseline --participant P01 --consent
+python -m conversation_experiment.run_experiment --condition explicit_target --participant P02 --consent
 
 # Continuous recording from the Furhat robot's own camera and microphone
-# (pip install -r requirements-experiment.txt; enable the Realtime API in the robot's web interface)
-python run_experiment.py --condition explicit_target --participant P03 --consent \
+# (pip install -r conversation_experiment/requirements-experiment.txt; enable the Realtime API in the robot's web interface)
+python -m conversation_experiment.run_experiment --condition explicit_target --participant P03 --consent \
     --record-video --record-audio --record-robot-voice
 
 # Use the laptop's webcam / microphone instead
-python run_experiment.py --condition baseline --participant P05 --consent \
+python -m conversation_experiment.run_experiment --condition baseline --participant P05 --consent \
     --record-video --video-source laptop --record-audio --audio-source laptop
 
 # No robot, API key or devices needed (type the participant's text)
-python run_experiment.py --condition explicit_target --participant P04 --mock --consent
+python -m conversation_experiment.run_experiment --condition explicit_target --participant P04 --mock --consent
 
 # Export CSV/JSON (also available with --export-dir after a session)
-python -m emotion_experiment.export --db experiment.db --out exports/
+python -m conversation_experiment.export --db experiment.db --out exports/
+
+# Analyse recorded sessions and write tables, figures and a report to analysis/
+.conda/bin/python conversation_experiment/analyze_experiment.py
 ```
 
 ### Four scenarios: text/vision × baseline/explicit target
+
+To activate vision, install the experiment dependencies with
+`pip install -r conversation_experiment/requirements-experiment.txt`, enable the
+Realtime API on a physical Furhat robot, and configure `FURHAT_IP` and
+`OPENAI_API_KEY`. Then run from the repository root:
+
+```bash
+.conda/bin/python -m conversation_experiment.run_experiment --condition baseline \
+    --modality vision --vision-consent --participant P04 --consent \
+    --record-video --record-audio --record-robot-voice
+```
+
+Use `--condition explicit_target` instead for the explicit-target condition.
+Both consent flags are required: `--vision-consent` confirms that the participant
+agrees to camera images being sent to the language model provider. Vision uses
+the robot's camera even if `--video-source laptop` is selected for recording;
+the recording flags can be omitted if recording is not needed. The command above
+uses the Python interpreter in the project's `.conda` environment.
 
 `--condition` (`baseline` = implicit, default expressive behaviour with no target emotion; `explicit_target`) is combined with `--modality`:
 
 | Scenario | Command |
 |---|---|
-| text, baseline | `python run_experiment.py --condition baseline --participant P01 --consent` |
-| text, explicit target | `python run_experiment.py --condition explicit_target --participant P02 --consent` |
-| vision, baseline | `python run_experiment.py --condition baseline --modality vision --vision-consent --participant P03 --consent` |
-| vision, explicit target | `python run_experiment.py --condition explicit_target --modality vision --vision-consent --participant P04 --consent` |
+| text, baseline | `python -m conversation_experiment.run_experiment --condition baseline --participant P01 --consent` |
+| text, explicit target | `python -m conversation_experiment.run_experiment --condition explicit_target --participant P02 --consent` |
+| vision, baseline | `python -m conversation_experiment.run_experiment --condition baseline --modality vision --vision-consent --participant P03 --consent` |
+| vision, explicit target | `python -m conversation_experiment.run_experiment --condition explicit_target --modality vision --vision-consent --participant P04 --consent` |
 
 In the `vision` modality the language model also receives frames from the robot's own camera attached to the participant's latest message. One frame is sampled per second while listening; for turns longer than 10 seconds, the full turn is divided into 10 equal time slots and at most one frame is selected per slot (maximum 10 images). Missing camera frames may result in fewer images. Image detail defaults to `low` (`--vision-detail`). **These images are uploaded to the language model provider**, hence the separate `--vision-consent` flag (stored as `image_upload_consent`). The exact frames sent are saved in `recordings/<n>/vision/` and logged in the `vision_inputs` table; the `modality` column is in `comparison_dataset.csv`. The three emotion detectors stay text-only in every scenario so results are comparable. If no frames are available or the model rejects images, the turn falls back to text only and the failure is logged.
 
@@ -149,8 +171,8 @@ For detailed documentation see the inline documentation in the `expressive_furha
 │   ├── gesture_generation.py      # LLM-based gesture pipeline
 │   ├── background_gestures.py     # Gesture caching and playback
 │   └── prompts.py                 # LLM system prompts
-├── emotion_experiment/         # Baseline vs. explicit-target emotion experiment
-├── run_experiment.py           # Run one experimental session
+├── conversation_experiment/   # Baseline vs. explicit-target emotion experiment
+│   └── run_experiment.py       # Run one experimental session
 ├── main.py                     # Tutorial and demo
 ├── requirements.txt            # Python dependencies
 └── README.md                   # This file

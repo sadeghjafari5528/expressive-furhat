@@ -25,9 +25,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-try:
+if __package__ in (None, ""):
     from tagset import EMOTIONS
-except ImportError:
+else:
     from .tagset import EMOTIONS
 
 COMPARISONS = {

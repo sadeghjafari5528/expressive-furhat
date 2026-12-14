@@ -19,7 +19,7 @@ laptop time at which it arrived is reported as the recording start.
 
 One websocket connection (:class:`FurhatRealtimeSession`) runs in a background
 thread. The views it hands out implement the ``FrameSource`` / ``AudioSource``
-interfaces of :mod:`emotion_experiment.recording`. The robot's speaker is a
+interfaces of :mod:`conversation_experiment.recording`. The robot's speaker is a
 separate track, so the robot's voice is never mixed with the participant's.
 Only physical robots deliver live camera frames; Virtual Furhat does not.
 """

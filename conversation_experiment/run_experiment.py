@@ -2,10 +2,10 @@
 
 Examples::
 
-    python run_experiment.py --condition baseline --participant P01 --consent
-    python run_experiment.py --condition explicit_target --participant P02 --consent \\
+    python -m conversation_experiment.run_experiment --condition baseline --participant P01 --consent
+    python -m conversation_experiment.run_experiment --condition explicit_target --participant P02 --consent \\
         --record-video --record-audio --record-robot-voice
-    python run_experiment.py --condition explicit_target --participant P03 --mock
+    python -m conversation_experiment.run_experiment --condition explicit_target --participant P03 --mock
 
 ``--record-video`` / ``--record-audio`` use the Furhat robot's own camera and
 microphone (Realtime API, needs ``pip install furhat-realtime-api`` and the
@@ -23,7 +23,11 @@ pipeline runs without hardware or an API key (user input is typed on stdin).
 import argparse
 import logging
 import os
+import sys
 from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from conversation_experiment import BASELINE, CONDITIONS, EXPLICIT_TARGET
 from conversation_experiment.behavior import BehaviorExecutor
@@ -53,8 +57,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--condition", choices=CONDITIONS, required=True)
     p.add_argument("--participant", required=True, help="Pseudonymous participant ID")
     p.add_argument("--consent", action="store_true", help="Confirm participant consent")
-    p.add_argument("--db", default="experiment.db")
-    p.add_argument("--recordings-dir", default="recordings")
+    p.add_argument("--db", default="conversation_experiment/experiment.db")
+    p.add_argument("--recordings-dir", default="conversation_experiment/recordings")
     p.add_argument("--record-video", action="store_true")
     p.add_argument("--record-audio", action="store_true")
     p.add_argument("--record-robot-voice", action="store_true",

@@ -1,8 +1,25 @@
+import subprocess
+import sys
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 import pytest
 
 import story_experiment.realtime_performance as realtime_performance
+
+
+def test_direct_script_resolves_root_config(tmp_path):
+    script = Path(realtime_performance.__file__).resolve()
+    code = (
+        "import runpy, sys; "
+        "sys.path.insert(0, sys.argv[1]); "
+        "runpy.run_path(sys.argv[2], run_name='import_check')"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", code, str(script.parent), str(script)],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_predict_emotion_sends_story_without_actual_label():

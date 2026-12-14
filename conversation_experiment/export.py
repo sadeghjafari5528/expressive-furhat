@@ -2,7 +2,7 @@
 
 Usage::
 
-    python -m emotion_experiment.export --db experiment.db --out exports/ [--session ID]
+    python -m conversation_experiment.export --db experiment.db --out exports/ [--session ID]
 """
 
 import argparse

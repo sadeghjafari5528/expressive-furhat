@@ -1,7 +1,7 @@
 """The three configurable, versioned prompts.
 
 Prompts contain a ``{tagset}`` placeholder that is replaced at render time with
-the labels and operational definitions from :mod:`emotion_experiment.tagset`.
+the labels and operational definitions from :mod:`conversation_experiment.tagset`.
 To refine a prompt without touching code, point ``EMOTION_PROMPTS_FILE`` (or
 ``get_prompt(name, path=...)``) to a JSON file::
 

@@ -1,8 +1,8 @@
 """Analyse the experiment: emotion labels from the three recognisers, content and recordings.
 
-    python analyze_experiment.py                      # sessions found in recordings/<n>/
-    python analyze_experiment.py --sessions ID1 ID2   # explicit session ids
-    python analyze_experiment.py --all                # every session in the database
+    python conversation_experiment/analyze_experiment.py                      # sessions found in recordings/<n>/
+    python conversation_experiment/analyze_experiment.py --sessions ID1 ID2   # explicit session ids
+    python conversation_experiment/analyze_experiment.py --all                # every session in the database
 
 Writes tables (CSV), figures (PNG) and ``report.md`` to ``analysis/``.
 
@@ -15,7 +15,11 @@ The three label types analysed are
 import argparse
 import re
 import sqlite3
+import sys
 from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import matplotlib
 
@@ -380,9 +384,9 @@ def build_report(turns, overview, per_scenario, speaking, figures, out: Path):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--db", default="experiment.db")
-    parser.add_argument("--recordings", default="recordings")
-    parser.add_argument("--out", default="analysis")
+    parser.add_argument("--db", default="conversation_experiment/experiment.db")
+    parser.add_argument("--recordings", default="conversation_experiment/recordings")
+    parser.add_argument("--out", default="conversation_experiment/analysis")
     parser.add_argument("--sessions", nargs="*", help="session ids (default: those in recordings/<n>/)")
     parser.add_argument("--all", action="store_true", help="analyse every session in the database")
     args = parser.parse_args()

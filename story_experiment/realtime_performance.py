@@ -1,6 +1,12 @@
 """Compare GPT-4o mini's story emotion predictions with the intended labels."""
 
+import sys
+from pathlib import Path
+
 from openai import OpenAI
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config
 

@@ -229,7 +229,7 @@ def test_empty_turn_does_not_use_earlier_camera_frames():
 def test_long_turn_survives_recent_frame_buffer_limit(monkeypatch):
     session = FurhatRealtimeSession("h")
     clock = [100.0]
-    monkeypatch.setattr("emotion_experiment.furhat_streams.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("conversation_experiment.furhat_streams.time.monotonic", lambda: clock[0])
     vision = VisionSource(session, prepare=lambda jpeg: jpeg)
     vision.begin_turn()
 

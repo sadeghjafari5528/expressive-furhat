@@ -25,9 +25,9 @@ from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, request, send_from_directory
 
-try:
+if __package__ in (None, ""):
     from tagset import DEFAULT_DEFINITIONS, EMOTIONS
-except ImportError:  # run as a package
+else:
     from .tagset import DEFAULT_DEFINITIONS, EMOTIONS
 
 RECORDINGS = Path(os.environ.get("RECORDINGS_DIR", Path(__file__).parent / "recordings"))

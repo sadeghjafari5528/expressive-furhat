@@ -1,7 +1,7 @@
 """Continuous camera (MP4) and microphone (WAV) recording.
 
 The robot's own camera and microphone are read through the Furhat Realtime API
-(:mod:`emotion_experiment.furhat_streams`). This module also supports the
+(:mod:`conversation_experiment.furhat_streams`). This module also supports the
 experiment computer's devices (webcam and microphone) through optional
 dependencies (``opencv-python`` and ``sounddevice``, imported lazily). Devices
 are accessed through small source interfaces so the full pipeline can be tested
@@ -9,7 +9,7 @@ with fakes.
 
 Echo limitation (laptop microphone only): one microphone captures both the
 participant and the robot's own speech. When the robot's Realtime API streams
-are used (see :mod:`emotion_experiment.furhat_streams`) the robot's microphone
+are used (see :mod:`conversation_experiment.furhat_streams`) the robot's microphone
 and speaker are recorded as separate tracks instead.
 
 Recordings are kept in their original, unprocessed form in

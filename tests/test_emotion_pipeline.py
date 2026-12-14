@@ -1,7 +1,11 @@
 import csv
 import json
+import os
 import sqlite3
+import subprocess
+import sys
 import wave
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +18,7 @@ from conversation_experiment.detectors import (
     UserEmotionDetector,
 )
 from conversation_experiment.export import comparison_rows, export_all, session_json, summary_report
+from conversation_experiment.llm import LLMError
 from conversation_experiment.mock import (
     FakeAudioSource,
     FakeFrameSource,
@@ -29,6 +34,41 @@ from conversation_experiment.recording import (
     purge_expired_recordings,
 )
 from conversation_experiment.tagset import EMOTIONS
+
+
+@pytest.mark.parametrize("as_module", [False, True])
+@pytest.mark.parametrize(("script", "expected_option"), [
+    ("run_experiment", "--participant"),
+    ("analyze_experiment", "--sessions"),
+    ("analyze_human_eval", "--annotations"),
+])
+def test_experiment_cli_launches_without_pythonpath(tmp_path, as_module, script, expected_option):
+    root = Path(__file__).resolve().parent.parent
+    env = os.environ.copy()
+    env.pop("PYTHONPATH", None)
+    if as_module:
+        command = [sys.executable, "-m", f"conversation_experiment.{script}", "--help"]
+        cwd = root
+    else:
+        command = [sys.executable, str(root / "conversation_experiment" / f"{script}.py"), "--help"]
+        cwd = tmp_path
+    result = subprocess.run(command, cwd=cwd, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert expected_option in result.stdout
+
+
+def test_human_eval_uses_package_tagset_even_if_top_level_tagset_exists():
+    root = Path(__file__).resolve().parent.parent
+    code = (
+        "import sys, types; "
+        "sys.modules['tagset'] = types.SimpleNamespace(EMOTIONS=['wrong']); "
+        "from conversation_experiment.analyze_human_eval import EMOTIONS; "
+        "assert 'Joy' in EMOTIONS and 'wrong' not in EMOTIONS"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], cwd=root, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def make_runner(condition, db=None, backend=None, robot=None, recorders=None, **kwargs):
@@ -161,7 +201,7 @@ def test_target_selection_failure_uses_configurable_fallback_and_logs_it():
         def complete_json(self, system, user):
             if "user_emotion" in json.loads(user):
                 self.calls.append({"kind": "json", "user": user})
-                raise __import__("emotion_experiment.llm", fromlist=["LLMError"]).LLMError("down")
+                raise LLMError("down")
             return super().complete_json(system, user)
 
     runner, db, _, robot = make_runner(EXPLICIT_TARGET, backend=FailingSelectorBackend(),
