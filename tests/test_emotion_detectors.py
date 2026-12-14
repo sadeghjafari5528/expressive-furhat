@@ -166,7 +166,7 @@ def test_backend_retries_rate_limits_and_timeouts_then_succeeds():
     assert backend.complete_json("s", "u") == "{}"
     assert len(sleeps) == 2
     kwargs = client.chat.completions.create.call_args.kwargs
-    assert kwargs["model"] == "gpt-4o-mini" and kwargs["temperature"] == 0
+    assert kwargs["model"] == "gpt-5.4" and kwargs["temperature"] == 0
     assert kwargs["response_format"] == {"type": "json_object"}
 
 

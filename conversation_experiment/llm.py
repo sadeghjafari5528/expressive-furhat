@@ -4,7 +4,7 @@ import logging
 import time
 from typing import Callable, Protocol
 
-DEFAULT_MODEL = "gpt-4o-mini"
+DEFAULT_MODEL = "gpt-5.4"
 
 logger = logging.getLogger("emotion_experiment.llm")
 

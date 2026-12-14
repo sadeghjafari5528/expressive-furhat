@@ -40,6 +40,7 @@ from conversation_experiment.detectors import (
 )
 from conversation_experiment.export import export_all
 from conversation_experiment.pipeline import ExperimentRunner, ResponseGenerator
+from conversation_experiment.turn_completion import UserTurnCompletionDetector
 from conversation_experiment.recording import (
     AudioRecorder,
     OpenCVFrameSource,
@@ -82,6 +83,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--export-dir", default=None, help="Export data after the session")
     p.add_argument("--mock", action="store_true")
     p.add_argument("--max-turns", type=int, default=None)
+    p.add_argument("--turn-completion", action="store_true",
+                   help="Use the language model to wait for complete user turns")
     p.add_argument("--modality", choices=MODALITIES, default="text",
                    help="text: the language model only gets text; vision: it also gets frames "
                         "from the robot's camera")
@@ -233,6 +236,40 @@ def parser_check(args) -> None:
         raise SystemExit("--modality vision also requires --consent.")
 
 
+def listen_for_turn(robot, history: list[dict], detector: UserTurnCompletionDetector | None,
+                    vision: VisionSource | None = None, mock: bool = False):
+    """Collect fragments until the detector permits a response."""
+    fragments = []
+    start = end = None
+    if vision:
+        vision.begin_turn()
+    try:
+        while True:
+            if mock:
+                text = input("you> ").strip()
+                window = None
+            else:
+                listen_started = utc_now()
+                text = robot.listen().message
+                window = (listen_started, utc_now())
+            if not isinstance(text, str) or not text.strip() or text.strip() == "NOMATCH":
+                if vision and not fragments:
+                    vision.end_turn()
+                    vision.begin_turn()
+                continue
+            text = text.strip()
+            fragments.append(text)
+            if window:
+                start = start or window[0]
+                end = window[1]
+            pending = [{"role": "user", "content": fragment} for fragment in fragments]
+            if detector is None or detector.is_user_turn_complete(history + pending):
+                return " ".join(fragments), (start, end) if start and end else None
+    finally:
+        if vision:
+            vision.end_turn()
+
+
 def main() -> None:
     args = build_parser().parse_args()
     logging.basicConfig(level=logging.INFO)
@@ -245,6 +282,7 @@ def main() -> None:
     robot, backend, recorders, vision = build_components(args)
     db = ExperimentDB(args.db)
     runner = build_runner(args, db, robot, backend, recorders, on_turn=print_status, vision=vision)
+    turn_detector = UserTurnCompletionDetector(backend) if args.turn_completion else None
 
     session_id = runner.start()
     print(f"Session {session_id} ({args.condition}, {args.modality}), participant {args.participant}")
@@ -257,19 +295,7 @@ def main() -> None:
         runner.opening(OPENING)
         turns = 0
         while args.max_turns is None or turns < args.max_turns:
-            if vision:
-                vision.begin_turn()
-            if args.mock:
-                text = input("you> ").strip()
-                window = None
-            else:
-                listen_started = utc_now()
-                text = robot.listen().message
-                window = (listen_started, utc_now())
-            if vision:
-                vision.end_turn()
-            if text in ("", "NOMATCH"):
-                continue
+            text, window = listen_for_turn(robot, runner.history, turn_detector, vision, args.mock)
             runner.run_turn(text, listen_window=window)
             turns += 1
     except (KeyboardInterrupt, EOFError):

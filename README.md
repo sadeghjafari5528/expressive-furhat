@@ -96,6 +96,11 @@ Additionally, `BackgroundGesturesThread`, `GazeAversionThread`, and `GestureGene
 
 All detectors use the seven project emotions defined in `conversation_experiment/tagset.py` (Disappointment, Disgust, Confusion, Neutral, Contentment, Joy, Surprise). Definitions, the three prompts (`prompts.py`) and the behaviour mapping (`behavior.py`) can be overridden with JSON files via `EMOTION_DEFINITIONS_FILE`, `EMOTION_PROMPTS_FILE` and `EMOTION_BEHAVIOR_MAP_FILE`. Every prediction stores the model name and prompt version.
 
+The conversation experiment uses `gpt-5.4` by default for response generation
+and its detectors, including turn completion. Change `DEFAULT_MODEL` in
+`conversation_experiment/llm.py` to select another compatible model. API access,
+cost and latency depend on the selected model.
+
 Run these commands from the repository root:
 ```bash
 # Needs OPENAI_API_KEY and FURHAT_IP (e.g. in .env). Consent must be confirmed with --consent.
@@ -114,12 +119,28 @@ python -m conversation_experiment.run_experiment --condition baseline --particip
 # No robot, API key or devices needed (type the participant's text)
 python -m conversation_experiment.run_experiment --condition explicit_target --participant P04 --mock --consent
 
+# Opt in to context-aware turn completion before the robot responds
+python -m conversation_experiment.run_experiment --condition baseline --participant P01 --consent --turn-completion
+
 # Export CSV/JSON (also available with --export-dir after a session)
 python -m conversation_experiment.export --db experiment.db --out exports/
 
 # Analyse recorded sessions and write tables, figures and a report to analysis/
 .conda/bin/python conversation_experiment/analyze_experiment.py
 ```
+
+`--turn-completion` sends the conversation history to the existing language model
+after each recognized speech fragment. The robot continues listening until the
+model reports a complete user turn; fragments are combined into one recorded turn.
+Empty input, malformed model responses, and model errors do not trigger a response;
+errors are logged and the robot waits for another fragment. Pending fragments are
+discarded if the session is interrupted. This adds a model call and latency per
+fragment. The mock backend uses a simple approximation, not the real model.
+For other integrations, instantiate `UserTurnCompletionDetector(backend)` from
+`conversation_experiment.turn_completion` and call `is_user_turn_complete(history)`
+with a list of `{"role": "user" | "robot" | "assistant", "content": text}` messages,
+ending in the latest user fragment. It returns a Boolean and treats invalid history
+or uncertain/invalid model output as incomplete.
 
 ### Four scenarios: text/vision × baseline/explicit target
 

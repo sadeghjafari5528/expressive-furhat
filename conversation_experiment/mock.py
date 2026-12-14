@@ -1,6 +1,7 @@
 """Mock components so the whole pipeline runs without a robot, devices or API."""
 
 import json
+import re
 import time
 
 from conversation_experiment.database import utc_now
@@ -26,7 +27,7 @@ def keyword_emotion(text: str) -> str:
 
 
 class MockLLMBackend:
-    """Deterministic stand-in for GPT-4o-mini.
+    """Deterministic stand-in for the experiment's language model.
 
     ``complete_json`` classifies by keywords; the target-selection payload
     (recognised by its ``user_emotion`` key) returns a calming/complementary
@@ -49,6 +50,13 @@ class MockLLMBackend:
         if self.json_override is not None:
             return self.json_override
         payload = json.loads(user)
+        if set(payload) == {"conversation_history"}:
+            text = payload["conversation_history"][-1]["content"].strip().lower()
+            incomplete = text.endswith(("...", "…")) or bool(re.search(
+                r"\b(?:and|but|because|so|well|actually|i think|the other thing is)[\s.,]*$",
+                text,
+            ))
+            return json.dumps({"complete": not incomplete})
         if "user_emotion" in payload:
             user_emotion = (payload["user_emotion"] or {}).get("detected_emotion")
             target = {"Disappointment": "Contentment", "Disgust": "Confusion"}.get(
