@@ -2,8 +2,8 @@
 
 Examples::
 
-    python -m conversation_experiment.run_experiment --condition baseline --participant P01 --consent
-    python -m conversation_experiment.run_experiment --condition explicit_target --participant P02 --consent \\
+    python -m conversation_experiment.run_experiment --condition baseline --participant P01
+    python -m conversation_experiment.run_experiment --condition explicit_target --participant P02 \\
         --record-video --record-audio --record-robot-voice
     python -m conversation_experiment.run_experiment --condition explicit_target --participant P03 --mock
 
@@ -13,7 +13,7 @@ Realtime API enabled on the robot). Add ``--video-source laptop`` or
 ``--audio-source laptop`` to use the computer's devices instead.
 
 ``--modality vision`` also shows the robot's camera frames to the language model so the
-robot can see the participant (needs ``--vision-consent``: images are sent to OpenAI).
+robot can see the participant (images are sent to OpenAI).
 Together with ``--condition`` this gives four scenarios: text/vision x baseline/explicit_target.
 
 ``--mock`` replaces the robot, the LLM and the recording devices so the whole
@@ -40,6 +40,7 @@ from conversation_experiment.detectors import (
 )
 from conversation_experiment.export import export_all
 from conversation_experiment.pipeline import ExperimentRunner, ResponseGenerator
+from conversation_experiment.tagset import InvalidEmotionLabel, validate_label
 from conversation_experiment.turn_completion import UserTurnCompletionDetector
 from conversation_experiment.recording import (
     AudioRecorder,
@@ -53,16 +54,22 @@ from conversation_experiment.recording import (
 OPENING = "Hi there! What would you like to talk about?"
 
 
+def scenario_label(value: str) -> str:
+    try:
+        return validate_label(value)
+    except InvalidEmotionLabel as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     p.add_argument("--condition", choices=CONDITIONS, required=True)
     p.add_argument("--participant", required=True, help="Pseudonymous participant ID")
-    p.add_argument("--consent", action="store_true", help="Confirm participant consent")
     p.add_argument("--db", default="conversation_experiment/experiment.db")
     p.add_argument("--recordings-dir", default="conversation_experiment/recordings")
-    p.add_argument("--record-video", action="store_true")
-    p.add_argument("--record-audio", action="store_true")
-    p.add_argument("--record-robot-voice", action="store_true",
+    p.add_argument("--record-video", action="store_true", default=True)
+    p.add_argument("--record-audio", action="store_true", default=True)
+    p.add_argument("--record-robot-voice", action="store_true", default=True,
                    help="Also record the robot's own speaker output as a separate WAV track "
                         "(robot audio source only)")
     p.add_argument("--video-source", choices=("robot", "laptop"), default="robot",
@@ -83,14 +90,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--export-dir", default=None, help="Export data after the session")
     p.add_argument("--mock", action="store_true")
     p.add_argument("--max-turns", type=int, default=None)
+    p.add_argument("--scenario_emotion", "--scenario-emotion", type=scenario_label, default=None,
+                   help="Optional hidden narrative emotion (default: free conversation)")
     p.add_argument("--turn-completion", action="store_true",
                    help="Use the language model to wait for complete user turns")
     p.add_argument("--modality", choices=MODALITIES, default="text",
                    help="text: the language model only gets text; vision: it also gets frames "
                         "from the robot's camera")
-    p.add_argument("--vision-consent", action="store_true",
-                   help="Participant consented to camera frames being sent to the language model "
-                        "provider (required for --modality vision)")
     p.add_argument("--vision-detail", choices=("low", "high", "auto"), default="low",
                    help="Image detail level for the model (low is cheapest)")
     p.add_argument("--no-clips", action="store_true",
@@ -210,14 +216,15 @@ def build_runner(args, db: ExperimentDB, robot, backend, recorders, on_turn=None
             if recorders else None
         ),
         participant_id=args.participant,
-        consent_status="granted" if args.consent else "not_granted",
+        consent_status="granted",
         fallback_target=fallback,
         on_turn=on_turn,
         notifier=alert,
         make_clips=not (args.mock or args.no_combine or args.no_clips),
         vision=vision,
-        image_upload_consent=args.vision_consent,
+        image_upload_consent=args.modality == "vision",
         media_root=args.recordings_dir,
+        scenario_emotion=getattr(args, "scenario_emotion", None),
     )
 
 
@@ -226,14 +233,6 @@ def print_status(result) -> None:
     target = result.target.target_emotion if result.target else "-"
     print(f"  user emotion: {user} | target: {target}")
     print(f"  robot: {result.reply}  (latency {result.latency:.2f}s)")
-
-
-def parser_check(args) -> None:
-    if args.modality == "vision" and not args.vision_consent:
-        raise SystemExit("--modality vision sends camera frames to the language model provider; "
-                         "confirm the participant's consent with --vision-consent.")
-    if args.modality == "vision" and not args.consent:
-        raise SystemExit("--modality vision also requires --consent.")
 
 
 def listen_for_turn(robot, history: list[dict], detector: UserTurnCompletionDetector | None,
@@ -278,7 +277,6 @@ def main() -> None:
     if retention is None and env_retention:
         retention = int(env_retention)
     purge_expired_recordings(args.recordings_dir, retention)
-    parser_check(args)
     robot, backend, recorders, vision = build_components(args)
     db = ExperimentDB(args.db)
     runner = build_runner(args, db, robot, backend, recorders, on_turn=print_status, vision=vision)
@@ -292,7 +290,14 @@ def main() -> None:
     if runner.recording_manager:
         print(f"Recordings folder: {Path(args.recordings_dir) / runner.recording_manager.folder}")
     try:
-        runner.opening(OPENING)
+        if runner.scenario:
+            if args.mock:
+                print(f"robot> {runner.scenario.cover_story}")
+                print(f"robot> {runner.scenario.opening_line}")
+            runner.opening(runner.scenario.cover_story)
+            runner.opening(runner.scenario.opening_line)
+        else:
+            runner.opening(OPENING)
         turns = 0
         while args.max_turns is None or turns < args.max_turns:
             text, window = listen_for_turn(robot, runner.history, turn_detector, vision, args.mock)

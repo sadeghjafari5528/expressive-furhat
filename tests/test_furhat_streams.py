@@ -150,7 +150,7 @@ def test_camera_stall_is_reported_as_failure(tmp_path):
 
 def args(*extra):
     return build_parser().parse_args(
-        ["--condition", "baseline", "--participant", "P", "--consent", *extra])
+        ["--condition", "baseline", "--participant", "P", *extra])
 
 
 def test_cli_defaults_to_robot_camera_and_microphone(tmp_path):

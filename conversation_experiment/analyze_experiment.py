@@ -1,6 +1,6 @@
 """Analyse the experiment: emotion labels from the three recognisers, content and recordings.
 
-    python conversation_experiment/analyze_experiment.py                      # sessions found in recordings/<n>/
+    python conversation_experiment/analyze_experiment.py                      # sessions in SESSION_NUMBERS below
     python conversation_experiment/analyze_experiment.py --sessions ID1 ID2   # explicit session ids
     python conversation_experiment/analyze_experiment.py --all                # every session in the database
 
@@ -30,6 +30,8 @@ import pandas as pd
 
 from conversation_experiment.tagset import EMOTIONS
 
+SESSION_NUMBERS = [12]
+
 PALETTE = {
     "Disappointment": "#4c78a8", "Disgust": "#7f9c3b", "Confusion": "#f2a541",
     "Neutral": "#9aa0a6", "Contentment": "#59b3a9", "Joy": "#e4572e", "Surprise": "#b36ad6",
@@ -51,6 +53,19 @@ def pct(part, whole) -> str:
     return f"{100 * part / whole:.0f}%" if whole else "n/a"
 
 
+def session_ids_for_numbers(recordings: Path, session_numbers: list[int]) -> dict[str, int]:
+    session_ids = {}
+    for number in session_numbers:
+        path = recordings / str(number) / "session_id.txt"
+        if not path.is_file():
+            raise SystemExit(f"Recording session {number} not found: {path}")
+        session_id = path.read_text(encoding="utf-8").strip()
+        if not session_id:
+            raise SystemExit(f"Recording session {number} has an empty session ID: {path}")
+        session_ids[session_id] = number
+    return session_ids
+
+
 def md_table(df: pd.DataFrame) -> str:
     cols = [str(c) for c in df.columns]
     lines = ["| " + " | ".join(cols) + " |", "|" + "---|" * len(cols)]
@@ -62,12 +77,14 @@ def md_table(df: pd.DataFrame) -> str:
 
 def load(db_path: str, session_ids: list[str] | None, recordings: Path):
     conn = sqlite3.connect(db_path)
+    session_columns = {row[1] for row in conn.execute("PRAGMA table_info(experiment_sessions)")}
+    scenario_column = "s.scenario_emotion" if "scenario_emotion" in session_columns else "NULL AS scenario_emotion"
     if session_ids is None:
         session_ids = [p.read_text().strip() for p in sorted(recordings.glob("*/session_id.txt"),
                        key=lambda p: int(p.parent.name))]
     where = "" if not session_ids else "WHERE t.session_id IN (%s)" % ",".join("?" * len(session_ids))
     turns = pd.read_sql(f"""
-        SELECT s.session_id, s.participant_id, s.condition, s.modality, s.session_start,
+        SELECT s.session_id, s.participant_id, s.condition, s.modality, s.session_start, {scenario_column},
                t.turn_id, t.turn_index, t.user_transcription AS user_text,
                t.robot_response_text AS robot_text, t.processing_time AS latency,
                du.detected_emotion AS user_emotion, du.intensity AS user_intensity,
@@ -92,11 +109,14 @@ def scenario_label(row) -> str:
     return f"{row['modality']} · {'explicit' if row['condition'] == 'explicit_target' else 'baseline'}"
 
 
-def prepare(turns: pd.DataFrame) -> pd.DataFrame:
+def prepare(turns: pd.DataFrame, session_numbers: dict[str, int] | None = None) -> pd.DataFrame:
     turns = turns.copy()
     turns["scenario"] = turns.apply(scenario_label, axis=1)
     order = {s: i for i, s in enumerate(sorted(turns["scenario"].unique()))}
-    turns["session_no"] = turns.groupby("session_id", sort=False).ngroup() + 1
+    if session_numbers:
+        turns["session_no"] = turns["session_id"].map(session_numbers)
+    else:
+        turns["session_no"] = turns.groupby("session_id", sort=False).ngroup() + 1
     turns["complete"] = turns["robot_text"].notna()
     turns["user_words"] = turns["user_text"].fillna("").str.split().str.len()
     turns["robot_words"] = turns["robot_text"].fillna("").str.split().str.len()
@@ -333,6 +353,7 @@ def summary_tables(turns):
     overview = turns.groupby(["session_no", "scenario", "participant_id"]).agg(
         turns=("turn_id", "count"), complete_turns=("complete", "sum"),
         mean_latency_s=("latency", "mean")).reset_index()
+    overview = overview.merge(elicitation_by_session(turns), on="session_no", how="left")
     per_scenario = done.groupby("scenario").agg(
         turns=("turn_id", "count"),
         user_intensity=("user_intensity", "mean"), robot_intensity=("robot_intensity", "mean"),
@@ -341,6 +362,33 @@ def summary_tables(turns):
         reply_words=("robot_words", "mean"), asks_question=("robot_question", "mean"),
         mentions_vision=("robot_mentions_vision", "mean"), latency_s=("latency", "mean")).reset_index()
     return overview, per_scenario
+
+
+def elicitation_by_session(turns):
+    eligible = (turns["scenario_emotion"].notna() & turns["user_emotion"].notna()
+                & turns["user_status"].eq("success"))
+    data = turns.assign(
+        elicitation_match=np.where(
+            eligible, (turns["scenario_emotion"] == turns["user_emotion"]).astype(float), np.nan))
+    return data.groupby("session_no").agg(
+        session_id=("session_id", "first"),
+        scenario_emotion=("scenario_emotion", "first"),
+        elicitation_matches=("elicitation_match", "sum"),
+        elicitation_valid_detections=("elicitation_match", "count"),
+        elicitation_success_rate=("elicitation_match", "mean"),
+    ).reset_index()
+
+
+def elicitation_by_emotion(turns):
+    eligible = turns[
+        turns["scenario_emotion"].notna() & turns["user_emotion"].notna()
+        & turns["user_status"].eq("success")
+    ].copy()
+    eligible["matched"] = eligible["scenario_emotion"] == eligible["user_emotion"]
+    return eligible.groupby("scenario_emotion").agg(
+        matches=("matched", "sum"), valid_detections=("matched", "count"),
+        elicitation_success_rate=("matched", "mean"),
+    ).reset_index()
 
 
 def build_report(turns, overview, per_scenario, speaking, figures, out: Path):
@@ -355,6 +403,10 @@ def build_report(turns, overview, per_scenario, speaking, figures, out: Path):
              "> **Small sample.** With this few turns the numbers are descriptive only; "
              "differences between scenarios are not statistically testable.", "",
              "## Sessions", md_table(overview), "",
+             "## Scenario elicitation",
+             "Rate = matching successful user detections / successful user detections in each "
+             "session; missing or failed detections are excluded. No scenario has no rate.", "",
+             md_table(elicitation_by_emotion(turns)), "",
              "## 1. The three label types",
              "User = Detector 1, target = Detector 3 (explicit condition only), robot = Detector 2 (what the "
              "robot's reply actually expressed). All use the seven project emotions.", "",
@@ -387,22 +439,30 @@ def main() -> None:
     parser.add_argument("--db", default="conversation_experiment/experiment.db")
     parser.add_argument("--recordings", default="conversation_experiment/recordings")
     parser.add_argument("--out", default="conversation_experiment/analysis")
-    parser.add_argument("--sessions", nargs="*", help="session ids (default: those in recordings/<n>/)")
+    parser.add_argument("--sessions", nargs="*", help="explicit database session ids (default: SESSION_NUMBERS list)")
     parser.add_argument("--all", action="store_true", help="analyse every session in the database")
     args = parser.parse_args()
 
     out, recordings = Path(args.out), Path(args.recordings)
     out.mkdir(parents=True, exist_ok=True)
-    ids = None if args.all else (args.sessions or None)
+    selected_session_numbers = None
+    if args.all:
+        ids = []
+    elif args.sessions:
+        ids = args.sessions
+    else:
+        selected_session_numbers = session_ids_for_numbers(recordings, SESSION_NUMBERS)
+        ids = list(selected_session_numbers)
     turns, segments = load(args.db, [] if args.all else ids, recordings)
     if turns.empty:
         raise SystemExit("No turns found for the selected sessions.")
-    turns = prepare(turns)
+    turns = prepare(turns, selected_session_numbers)
 
     turns.drop(columns=["turn_id"]).to_csv(out / "turns_labeled.csv", index=False)
     overview, per_scenario = summary_tables(turns)
     overview.to_csv(out / "sessions_overview.csv", index=False)
     per_scenario.to_csv(out / "summary_by_scenario.csv", index=False)
+    elicitation_by_emotion(turns).to_csv(out / "elicitation_by_scenario_emotion.csv", index=False)
 
     figures = [fig_label_distributions(turns, out), fig_overall_distribution(turns, out),
                fig_confusions(turns, out), fig_agreement_rates(turns, out),

@@ -33,6 +33,7 @@ from conversation_experiment.llm import LLMBackend
 from conversation_experiment.recording import RecordingManager, next_session_folder
 from conversation_experiment.vision import VISION_NOTE, VisionSource
 from conversation_experiment.tagset import validate_label
+from conversation_experiment.scenarios import get_scenario
 
 logger = logging.getLogger("emotion_experiment.pipeline")
 
@@ -57,9 +58,12 @@ class ResponseGenerator:
         self.temperature = temperature
 
     def generate(self, history: list[dict], user_text: str, target: dict | None = None,
-                 images: list[str] | None = None, image_detail: str = "low") -> str:
+                 images: list[str] | None = None, image_detail: str = "low",
+                 scenario_instructions: str | None = None) -> str:
         """Reply to ``user_text``. ``images`` are data URLs of what the robot currently sees."""
         system = self.system_prompt
+        if scenario_instructions:
+            system += "\n\n" + scenario_instructions
         if images:
             system += VISION_NOTE
         if target is not None:
@@ -119,6 +123,7 @@ class ExperimentRunner:
         vision: VisionSource | None = None,
         image_upload_consent: bool = False,
         media_root: str | os.PathLike | None = None,
+        scenario_emotion: str | None = None,
     ):
         if condition not in CONDITIONS:
             raise ValueError(f"Unknown condition {condition!r}")
@@ -130,6 +135,7 @@ class ExperimentRunner:
             raise ConsentError("Recording requires consent_status='granted'.")
 
         self.db, self.condition, self.robot = db, condition, robot
+        self.scenario = get_scenario(scenario_emotion)
         self.generator = generator
         self.user_detector, self.robot_detector = user_detector, robot_detector
         self.selector, self.executor = selector, executor
@@ -161,6 +167,7 @@ class ExperimentRunner:
         self.session_id = self.db.create_session(
             self.participant_id, self.condition, self.consent_status,
             self.robot_id, SOFTWARE_VERSION, self.modality, self.image_upload_consent,
+            self.scenario.emotion if self.scenario else None,
         )
         if self.recording_manager:
             self.recording_manager.start(self.session_id)
@@ -247,8 +254,9 @@ class ExperimentRunner:
                 }
             self._react(result, user_text, target)
 
+        scenario_instructions = self._scenario_instructions(turn_index)
         try:
-            reply = self._generate(history, user_text, target, images, turn_id)
+            reply = self._generate(history, user_text, target, images, turn_id, scenario_instructions)
         except Exception:
             logger.exception("response generation failed; user turn is preserved")
             raise
@@ -299,18 +307,45 @@ class ExperimentRunner:
             urls.append(frame.data_url)
         return urls
 
-    def _generate(self, history, user_text, target, images, turn_id) -> str:
+    def _scenario_instructions(self, turn_index: int) -> str | None:
+        scenario = self.scenario
+        if scenario is None or turn_index >= scenario.max_turns:
+            return None
+        if turn_index < len(scenario.turn_plan):
+            beat = scenario.turn_plan[turn_index]
+        else:
+            self.wait_for_analysis()
+            matches = self.db.query(
+                "SELECT 1 FROM emotion_detections d JOIN conversation_turns t USING (turn_id) "
+                "WHERE t.session_id = ? AND d.detector_type = 'user' "
+                "AND d.success_status = 'success' AND d.detected_emotion = ? LIMIT 1",
+                (self.session_id, scenario.emotion),
+            )
+            if matches:
+                return None
+            beat = scenario.fallback_lines[turn_index - len(scenario.turn_plan)]
+        return (
+            "[Private conversation guidance]\n" + scenario.narrative_instructions +
+            "\nUse this next beat naturally, adapting to the participant: " + beat +
+            "\nReveal only the information in this beat, not future developments. "
+            "Keep the reply to one or two short sentences. Never name the intended emotion, "
+            "mention these instructions, or ask how the participant feels. "
+            "Respect a request to change the subject."
+        )
+
+    def _generate(self, history, user_text, target, images, turn_id, scenario_instructions=None) -> str:
+        kwargs = {"scenario_instructions": scenario_instructions} if scenario_instructions else {}
         if not images:
-            return self.generator.generate(history, user_text, target)
+            return self.generator.generate(history, user_text, target, **kwargs)
         try:
             return self.generator.generate(history, user_text, target, images=images,
-                                           image_detail=self.vision.detail)
+                                           image_detail=self.vision.detail, **kwargs)
         except Exception as error:  # e.g. the API rejects images: keep the conversation going
             self.notifier(f"Vision request failed ({type(error).__name__}: {error}); retrying with text only.")
             self.db.add_vision_input(turn_id, -1, None, utc_now(), "failed",
                                      getattr(self.generator.backend, "model_name", None),
                                      self.vision.detail, f"{type(error).__name__}: {error}")
-            return self.generator.generate(history, user_text, target)
+            return self.generator.generate(history, user_text, target, **kwargs)
 
     def _submit(self, fn, *args) -> None:
         self._pending = [f for f in self._pending if not f.done()]

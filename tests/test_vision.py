@@ -17,6 +17,7 @@ from conversation_experiment.export import comparison_rows
 from conversation_experiment.furhat_streams import FurhatRealtimeSession
 from conversation_experiment.mock import FakeFrameProvider, MockLLMBackend, MockRobot
 from conversation_experiment.pipeline import ConsentError, ExperimentRunner, ResponseGenerator
+from conversation_experiment.run_experiment import build_components, build_parser, build_runner
 from conversation_experiment.vision import VisionSource
 from tests.test_furhat_streams import FakeRealtimeClient
 
@@ -106,6 +107,23 @@ def test_history_keeps_text_only_and_frames_are_stored_and_logged(tmp_path):
 def test_vision_requires_image_upload_consent(tmp_path):
     with pytest.raises(ConsentError, match="image_upload_consent"):
         runner_for(BASELINE, source(), tmp_path, consent=False)
+
+
+def test_vision_cli_runs_without_consent_flags(tmp_path):
+    args = build_parser().parse_args([
+        "--condition", EXPLICIT_TARGET, "--participant", "P", "--modality", "vision",
+        "--mock", "--recordings-dir", str(tmp_path),
+    ])
+    robot, backend, _, vision = build_components(args)
+    db = ExperimentDB(":memory:")
+    runner = build_runner(args, db, robot, backend, [], vision=vision)
+    runner.start()
+    runner.run_turn("hello")
+    runner.end()
+    assert image_count(chat_calls(backend)[0]) == 1
+    assert db.query("SELECT consent_status, image_upload_consent FROM experiment_sessions")[0] == {
+        "consent_status": "granted", "image_upload_consent": 1}
+    db.close()
 
 
 def test_missing_camera_frames_fall_back_to_text_and_are_recorded(tmp_path):

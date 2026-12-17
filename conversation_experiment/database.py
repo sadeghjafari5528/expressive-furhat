@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 
 from conversation_experiment import CONDITIONS
 from conversation_experiment.detectors import DetectionResult, TargetSelectionResult
-from conversation_experiment.tagset import EMOTIONS
+from conversation_experiment.tagset import EMOTIONS, validate_label
 
 CONSENT_STATUSES = ("granted", "not_granted", "pending")
 MODALITIES = ("text", "vision")
@@ -175,6 +175,12 @@ class ExperimentDB:
         if "image_upload_consent" not in columns:
             self._conn.execute(
                 "ALTER TABLE experiment_sessions ADD COLUMN image_upload_consent INTEGER NOT NULL DEFAULT 0")
+        for table in ("experiment_sessions", "conversation_turns"):
+            columns = {row["name"] for row in self._conn.execute(f"PRAGMA table_info({table})")}
+            if "scenario_emotion" not in columns:
+                self._conn.execute(
+                    f"ALTER TABLE {table} ADD COLUMN scenario_emotion TEXT "
+                    f"CHECK (scenario_emotion IS NULL OR scenario_emotion IN ({_in(EMOTIONS)}))")
 
     def close(self) -> None:
         with self._lock:
@@ -199,16 +205,19 @@ class ExperimentDB:
         software_version: str | None = None,
         modality: str = "text",
         image_upload_consent: bool = False,
+        scenario_emotion: str | None = None,
     ) -> str:
         if modality not in MODALITIES:
             raise ValueError(f"Unknown modality {modality!r}; choose from {MODALITIES}")
+        if scenario_emotion is not None:
+            scenario_emotion = validate_label(scenario_emotion)
         session_id = new_id()
         self._execute(
             "INSERT INTO experiment_sessions (session_id, participant_id, condition, session_start, "
-            "session_end, robot_id, software_version, consent_status, modality, image_upload_consent) "
-            "VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)",
+            "session_end, robot_id, software_version, consent_status, modality, image_upload_consent, scenario_emotion) "
+            "VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)",
             (session_id, participant_id, condition, utc_now(), robot_id,
-             software_version, consent_status, modality, int(image_upload_consent)),
+             software_version, consent_status, modality, int(image_upload_consent), scenario_emotion),
         )
         return session_id
 
@@ -229,9 +238,12 @@ class ExperimentDB:
             )
             turn_id, index = new_id(), len(previous)
             self._execute(
-                "INSERT INTO conversation_turns VALUES (?, ?, ?, ?, ?, NULL, ?, NULL)",
+                "INSERT INTO conversation_turns (turn_id, session_id, turn_index, timestamp, "
+                "user_transcription, robot_response_text, conversation_history_reference, processing_time, "
+                "scenario_emotion) VALUES (?, ?, ?, ?, ?, NULL, ?, NULL, "
+                "(SELECT scenario_emotion FROM experiment_sessions WHERE session_id = ?))",
                 (turn_id, session_id, index, utc_now(), user_transcription,
-                 json.dumps([row["turn_id"] for row in previous])),
+                 json.dumps([row["turn_id"] for row in previous]), session_id),
             )
         return turn_id, index
 

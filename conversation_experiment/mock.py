@@ -77,6 +77,8 @@ class MockLLMBackend:
         self.calls.append({"kind": "chat", "messages": messages})
         system = messages[0]["content"]
         content = messages[-1]["content"]
+        if "[Private conversation guidance]" in system:
+            return system.split("Use this next beat naturally, adapting to the participant: ", 1)[1].split("\n", 1)[0]
         if isinstance(content, list):  # vision turn: text part plus image parts
             images = sum(1 for part in content if part.get("type") == "image_url")
             return f"I can see you ({images} frames). Here is my reply."

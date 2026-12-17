@@ -103,24 +103,25 @@ cost and latency depend on the selected model.
 
 Run these commands from the repository root:
 ```bash
-# Needs OPENAI_API_KEY and FURHAT_IP (e.g. in .env). Consent must be confirmed with --consent.
-python -m conversation_experiment.run_experiment --condition baseline --participant P01 --consent
-python -m conversation_experiment.run_experiment --condition explicit_target --participant P02 --consent
+# Needs OPENAI_API_KEY and FURHAT_IP (e.g. in .env).
+python -m conversation_experiment.run_experiment --condition baseline --participant P01
+python -m conversation_experiment.run_experiment --condition explicit_target --participant P02
+python conversation_experiment/run_experiment.py --condition baseline --participant P01 --scenario_emotion surprise
 
 # Continuous recording from the Furhat robot's own camera and microphone
 # (pip install -r conversation_experiment/requirements-experiment.txt; enable the Realtime API in the robot's web interface)
-python -m conversation_experiment.run_experiment --condition explicit_target --participant P03 --consent \
+python -m conversation_experiment.run_experiment --condition explicit_target --participant P03 \
     --record-video --record-audio --record-robot-voice
 
 # Use the laptop's webcam / microphone instead
-python -m conversation_experiment.run_experiment --condition baseline --participant P05 --consent \
+python -m conversation_experiment.run_experiment --condition baseline --participant P05 \
     --record-video --video-source laptop --record-audio --audio-source laptop
 
 # No robot, API key or devices needed (type the participant's text)
-python -m conversation_experiment.run_experiment --condition explicit_target --participant P04 --mock --consent
+python -m conversation_experiment.run_experiment --condition explicit_target --participant P04 --mock
 
 # Opt in to context-aware turn completion before the robot responds
-python -m conversation_experiment.run_experiment --condition baseline --participant P01 --consent --turn-completion
+python -m conversation_experiment.run_experiment --condition baseline --participant P01 --turn-completion
 
 # Export CSV/JSON (also available with --export-dir after a session)
 python -m conversation_experiment.export --db experiment.db --out exports/
@@ -128,6 +129,33 @@ python -m conversation_experiment.export --db experiment.db --out exports/
 # Analyse recorded sessions and write tables, figures and a report to analysis/
 .conda/bin/python conversation_experiment/analyze_experiment.py
 ```
+
+### Optional narrative scenarios
+
+Without `--scenario_emotion`, the conversation is unchanged. Set it to one of
+`disappointment`, `disgust`, `confusion`, `neutral`, `contentment`, `joy`, or
+`surprise` (case-insensitive) to introduce an independent, low-stakes narrative.
+Neutral is a scenario, not the same as omitting the option. The cover story and
+opening are spoken at the start; hidden guidance is sent only to the response
+generator, never to the three emotion detectors. Spoken conversation remains
+available to the detectors as normal context. After four planned responses,
+up to two backup beats are used only if no successful user detection matched
+the scenario emotion; the session then continues as a free conversation.
+The existing `--max-turns` still limits the whole session.
+
+The SQLite session and turn rows store the scenario separately from the robot's
+explicit target; older databases are migrated on opening. Analysis includes
+session-level match counts and rates in `sessions_overview.csv` and pooled
+rates in `elicitation_by_scenario_emotion.csv`. Rates use successful user
+detections as the denominator, including uncertain predictions, and are not
+proof that a participant experienced an emotion. Old databases can be analysed
+without migration and are treated as having no scenario. For a position-balanced
+cyclic order, use `counterbalanced_order(participant_index)` from
+`conversation_experiment.scenarios` with consecutive integer indices; this
+balances positions, not all carryover effects.
+
+Run scenarios only with appropriate institutional approval, participant consent,
+and a post-session debrief; the robot should respect requests to change topic.
 
 `--turn-completion` sends the conversation history to the existing language model
 after each recognized speech fragment. The robot continues listening until the
@@ -151,13 +179,13 @@ Realtime API on a physical Furhat robot, and configure `FURHAT_IP` and
 
 ```bash
 .conda/bin/python -m conversation_experiment.run_experiment --condition baseline \
-    --modality vision --vision-consent --participant P04 --consent \
+    --modality vision --participant P04 \
     --record-video --record-audio --record-robot-voice
 ```
 
 Use `--condition explicit_target` instead for the explicit-target condition.
-Both consent flags are required: `--vision-consent` confirms that the participant
-agrees to camera images being sent to the language model provider. Vision uses
+The runner assumes participant consent is already obtained and logs it as granted;
+for vision, this includes sending camera images to the language model provider. Vision uses
 the robot's camera even if `--video-source laptop` is selected for recording;
 the recording flags can be omitted if recording is not needed. The command above
 uses the Python interpreter in the project's `.conda` environment.
@@ -166,12 +194,12 @@ uses the Python interpreter in the project's `.conda` environment.
 
 | Scenario | Command |
 |---|---|
-| text, baseline | `python -m conversation_experiment.run_experiment --condition baseline --participant P01 --consent` |
-| text, explicit target | `python -m conversation_experiment.run_experiment --condition explicit_target --participant P02 --consent` |
-| vision, baseline | `python -m conversation_experiment.run_experiment --condition baseline --modality vision --vision-consent --participant P03 --consent` |
-| vision, explicit target | `python -m conversation_experiment.run_experiment --condition explicit_target --modality vision --vision-consent --participant P04 --consent` |
+| text, baseline | `python -m conversation_experiment.run_experiment --condition baseline --participant P01` |
+| text, explicit target | `python -m conversation_experiment.run_experiment --condition explicit_target --participant P02` |
+| vision, baseline | `python -m conversation_experiment.run_experiment --condition baseline --modality vision --participant P03` |
+| vision, explicit target | `python -m conversation_experiment.run_experiment --condition explicit_target --modality vision --participant P04` |
 
-In the `vision` modality the language model also receives frames from the robot's own camera attached to the participant's latest message. One frame is sampled per second while listening; for turns longer than 10 seconds, the full turn is divided into 10 equal time slots and at most one frame is selected per slot (maximum 10 images). Missing camera frames may result in fewer images. Image detail defaults to `low` (`--vision-detail`). **These images are uploaded to the language model provider**, hence the separate `--vision-consent` flag (stored as `image_upload_consent`). The exact frames sent are saved in `recordings/<n>/vision/` and logged in the `vision_inputs` table; the `modality` column is in `comparison_dataset.csv`. The three emotion detectors stay text-only in every scenario so results are comparable. If no frames are available or the model rejects images, the turn falls back to text only and the failure is logged.
+In the `vision` modality the language model also receives frames from the robot's own camera attached to the participant's latest message. One frame is sampled per second while listening; for turns longer than 10 seconds, the full turn is divided into 10 equal time slots and at most one frame is selected per slot (maximum 10 images). Missing camera frames may result in fewer images. Image detail defaults to `low` (`--vision-detail`). **These images are uploaded to the language model provider**; the runner assumes consent to upload them and records this as `image_upload_consent`. The exact frames sent are saved in `recordings/<n>/vision/` and logged in the `vision_inputs` table; the `modality` column is in `comparison_dataset.csv`. The three emotion detectors stay text-only in every scenario so results are comparable. If no frames are available or the model rejects images, the turn falls back to text only and the failure is logged.
 
 The former `--vision-frames` and `--vision-span` options have been removed because sampling now follows the length of each turn. When using `ExperimentRunner` directly, call `vision.begin_turn()` before listening and `vision.end_turn()` immediately afterward, before `run_turn()`. Without a listening window, vision uses at most the latest frame.
 
