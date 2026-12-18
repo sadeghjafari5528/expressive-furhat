@@ -12,6 +12,7 @@ Pairs (human label of a clip) with the pipeline label of the same turn:
 
 Several annotators are reduced to a majority vote (ties are dropped); each annotator is also reported separately.
 Writes report.md, pairs.csv, metrics.csv and confusion-matrix figures to ``--out``.
+Also writes ``fig6_emotion_timelines.png`` for human-evaluated sessions 13-16.
 """
 
 import argparse
@@ -172,6 +173,87 @@ def plot_confusions(cms: dict, out: Path) -> Path | None:
     return path
 
 
+def load_timeline_metadata(db: Path, recordings: Path) -> dict[int, tuple[str, str, str]]:
+    session_scenarios = {13: "Joy", 14: "Neutral", 15: "Disgust", 16: "Surprise"}
+    metadata = {}
+    con = sqlite3.connect(db)
+    try:
+        columns = {row[1] for row in con.execute("PRAGMA table_info(experiment_sessions)")}
+        scenario_column = "scenario_emotion" if "scenario_emotion" in columns else "NULL"
+        for number, fallback_scenario in session_scenarios.items():
+            sid_file = recordings / str(number) / "session_id.txt"
+            scenario, condition, modality = fallback_scenario, "Unknown", "Unknown"
+            if sid_file.is_file():
+                session_id = sid_file.read_text(encoding="utf-8").strip()
+                if not session_id:
+                    raise SystemExit(f"Recording session {number} has an empty session ID: {sid_file}")
+                row = con.execute(
+                    f"SELECT {scenario_column}, condition, modality FROM experiment_sessions "
+                    "WHERE session_id = ?", (session_id,)
+                ).fetchone()
+                if row is None:
+                    raise SystemExit(f"Recording session {number} is not present in the database: {session_id}")
+                scenario = row[0] or fallback_scenario
+                condition = {"explicit_target": "Explicit", "baseline": "Implicit"}.get(
+                    row[1], row[1] or "Unknown")
+                modality = (row[2] or "Unknown").title()
+            metadata[number] = (scenario, condition, modality)
+    finally:
+        con.close()
+    return metadata
+
+
+def plot_timelines(pairs: pd.DataFrame, out: Path,
+                   session_metadata: dict[int, tuple[str, str, str]]) -> Path | None:
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except ImportError:
+        return None
+
+    session_numbers = (13, 14, 15, 16)
+    fig, axes = plt.subplots(len(session_numbers), 1, figsize=(10, 2.6 * len(session_numbers)),
+                             squeeze=False)
+    y = {emotion: i for i, emotion in enumerate(EMOTIONS)}
+    series = [
+        ("user_emotion", "user", "o", "User LLM", -0.18, "#1f77b4"),
+        ("target_emotion", "robot", "s", "Target LLM", -0.06, "#ff7f0e"),
+        ("robot_emotion", "robot", "^", "Robot LLM", 0.06, "#2ca02c"),
+    ]
+
+    for ax, session_number in zip(axes[:, 0], session_numbers):
+        sub = pairs[pairs["folder"] == str(session_number)]
+        scenario, condition, modality = session_metadata[session_number]
+        if sub.empty:
+            ax.set_title(f"Session {session_number}: {scenario} | {condition} | {modality} "
+                         "(no annotated clips)", fontsize=10)
+            ax.set_yticks(range(len(EMOTIONS)), EMOTIONS)
+            continue
+
+        for col, speaker, marker, label, dx, color in series:
+            valid = sub[(sub["speaker"] == speaker) & sub[col].isin(y)]
+            ax.scatter(valid["sequence"] + dx, valid[col].map(y), marker=marker, s=70,
+                       label=label, color=color, alpha=0.85, edgecolor="black", linewidth=0.5)
+
+        human = sub[sub["human"].isin(y)]
+        ax.scatter(human["sequence"] + 0.18, human["human"].map(y), marker="D", s=70,
+                   label="Human label", color="#d62728", alpha=0.9,
+                   edgecolor="black", linewidth=0.5)
+        ax.set_title(f"Session {session_number}: {scenario} | {condition} | {modality}", fontsize=10)
+        ax.set_yticks(range(len(EMOTIONS)), EMOTIONS)
+        ax.set_xticks(range(1, int(sub["sequence"].max()) + 1))
+        ax.grid(alpha=0.3)
+
+    axes[0, 0].legend(ncol=4, fontsize=8, loc="upper right")
+    axes[-1, 0].set_xlabel("clip sequence")
+    fig.tight_layout()
+    path = out / "fig6_emotion_timelines.png"
+    fig.savefig(path, dpi=140)
+    plt.close(fig)
+    return path
+
+
 def md_table(df: pd.DataFrame) -> str:
     fmt = lambda v: "" if (isinstance(v, float) and math.isnan(v)) else (f"{v:.2f}" if isinstance(v, float) else str(v))
     lines = ["| " + " | ".join(map(str, df.columns)) + " |", "|" + "---|" * len(df.columns)]
@@ -215,6 +297,8 @@ def main():
     fig = plot_confusions(cms, out)
 
     main_view = views[next(iter(views))]
+    timeline_metadata = load_timeline_metadata(Path(args.db), recordings)
+    timelines = plot_timelines(main_view, out, timeline_metadata)
     dist = pd.crosstab(main_view["human"], main_view["speaker"]).reindex(list(EMOTIONS), fill_value=0)
     lines = ["# Human evaluation of the LLM emotion labels", "",
              f"Annotators: {', '.join(annotators)}; annotated clips: {pairs.groupby(['folder', 'sequence']).ngroups}. "
@@ -246,8 +330,12 @@ def main():
                   "With a single human rater, \"accuracy\" measures agreement with that person, not ground truth.", ""]
     if fig:
         lines += ["## Confusion matrices", "", f"![confusion]({fig.name})", ""]
+    if timelines:
+        lines += ["## Emotion timelines (sessions 13-16)", "",
+                  f"Human labels and LLM labels by clip sequence: ![timelines]({timelines.name})", ""]
     (out / "report.md").write_text("\n".join(lines), encoding="utf-8")
-    print(f"Results saved to {out}/ (report.md, metrics.csv, pairs.csv, confusion_matrices.png)")
+    print(f"Results saved to {out}/ (report.md, metrics.csv, pairs.csv, confusion_matrices.png, "
+          "fig6_emotion_timelines.png)")
 
 
 if __name__ == "__main__":

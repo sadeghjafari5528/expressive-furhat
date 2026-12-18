@@ -30,7 +30,7 @@ import pandas as pd
 
 from conversation_experiment.tagset import EMOTIONS
 
-SESSION_NUMBERS = [12]
+SESSION_NUMBERS = [13, 14, 15, 16]
 
 PALETTE = {
     "Disappointment": "#4c78a8", "Disgust": "#7f9c3b", "Confusion": "#f2a541",
